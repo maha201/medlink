@@ -153,7 +153,16 @@ export default function DoctorProfilePage() {
         }
 
         if (payload.schedule && Array.isArray(payload.schedule)) {
-          setSchedule(payload.schedule);
+          setSchedule(
+            payload.schedule.map((day: Record<string, unknown>) => ({
+              day: String(day.day || ""),
+              isAvailable: Boolean(day.isAvailable ?? day.is_available),
+              opdStart: String(day.opdStart ?? day.opd_start ?? "09:00"),
+              opdEnd: String(day.opdEnd ?? day.opd_end ?? "13:00"),
+              videoStart: String(day.videoStart ?? day.video_start ?? "16:00"),
+              videoEnd: String(day.videoEnd ?? day.video_end ?? "18:00"),
+            })),
+          );
         }
       } catch (err: any) {
         setError(
@@ -181,7 +190,14 @@ export default function DoctorProfilePage() {
         method: "PUT",
         body: JSON.stringify({
           profile,
-          schedule,
+          schedule: schedule.map((day) => ({
+            ...day,
+            is_available: day.isAvailable,
+            opd_start: day.opdStart,
+            opd_end: day.opdEnd,
+            video_start: day.videoStart,
+            video_end: day.videoEnd,
+          })),
         }),
       });
 

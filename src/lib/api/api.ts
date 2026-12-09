@@ -12,6 +12,7 @@ export const API_ENDPOINTS = {
   // Appointments Management
   hospitalAppointments: "hospital/appointments",
   hospitalAppointmentsKpi: "hospital/appointments/kpi",
+  hospitalAppointmentAvailableSlots: "hospital/appointments/available-slots",
   hospitalTodayOpd: "hospital/appointments/",
   hospitalAppointmentById: "hospital/appointments/{id}",
   updateHospitalAppointmentStatus: "hospital/appointments/{id}/status",
@@ -19,6 +20,19 @@ export const API_ENDPOINTS = {
   // Consultations & Follow-Ups
   hospitalConsultations: "hospital/consultations",
   hospitalFollowUps: "hospital/follow-ups",
+
+  // Consultation Billing (Invoices)
+  hospitalConsultationInvoice: "hospital/consultations/{id}/invoice",
+  hospitalInvoices: "hospital/invoices",
+  hospitalInvoiceById: "hospital/invoices/{id}",
+  hospitalInvoicePayments: "hospital/invoices/{id}/payments",
+
+  // Patient Details
+  hospitalPatientOverview: "hospital/patients/{id}/overview",
+
+  // Clinic Settings
+  hospitalSettings: "hospital/settings",
+  hospitalSettingsSection: "hospital/settings/{section}",
 
   // Finance Module
   hospitalFinanceExpenses: "hospital/finance/expenses",

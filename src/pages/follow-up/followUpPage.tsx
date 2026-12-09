@@ -1,13 +1,18 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   ArrowUpDown,
-  MessageSquare,
   UserCheck,
   AlertCircle,
   CheckCircle2,
   Check,
   Loader2,
   RefreshCw,
+  X,
+  Phone,
+  User,
+  Calendar,
+  Droplet,
+  ShieldCheck,
 } from "lucide-react";
 import AddFollowUpModal from "./AddFollowUpModal";
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
@@ -25,6 +30,28 @@ export interface FollowUpRecord {
   notes?: string;
 }
 
+interface PatientProfile {
+  id?: number | string;
+  firstName?: string;
+  first_name?: string;
+  lastName?: string;
+  last_name?: string;
+  name?: string;
+  mrn?: string;
+  phone?: string;
+  mobile?: string;
+  gender?: string;
+  dateOfBirth?: string;
+  date_of_birth?: string;
+  bloodGroup?: string;
+  blood_group?: string;
+  appointmentDate?: string;
+  appointment_date?: string;
+  status?: string;
+  photoUrl?: string | null;
+  photo_url?: string | null;
+}
+
 export default function FollowUpPage() {
   const [records, setRecords] = useState<FollowUpRecord[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -36,6 +63,10 @@ export default function FollowUpPage() {
     dueSoonCount: 0,
     missedCount: 0,
   });
+  const [patientDrawerOpen, setPatientDrawerOpen] = useState(false);
+  const [viewPatient, setViewPatient] = useState<PatientProfile | null>(null);
+  const [patientLoading, setPatientLoading] = useState(false);
+  const [patientError, setPatientError] = useState<string | null>(null);
 
   const fetchFollowUps = useCallback(async () => {
     setLoading(true);
@@ -95,6 +126,56 @@ export default function FollowUpPage() {
     }
   };
 
+  const handleViewPatient = async (patientId: string) => {
+    setPatientDrawerOpen(true);
+    setViewPatient(null);
+    setPatientError(null);
+    setPatientLoading(true);
+    try {
+      const response = await apiFetch(
+        API_ENDPOINTS.hospitalPatientById.replace(
+          "{id}",
+          encodeURIComponent(patientId),
+        ),
+        { method: "GET" },
+      );
+      if (!response.ok) {
+        throw new Error(
+          `Failed to fetch patient details (HTTP ${response.status}).`,
+        );
+      }
+
+      const result = await response.json();
+      const patient = result?.data ?? result?.patient ?? result;
+      if (!patient || typeof patient !== "object" || Array.isArray(patient)) {
+        throw new Error("Patient details were not returned by the server.");
+      }
+      setViewPatient(patient as PatientProfile);
+    } catch (err) {
+      setPatientError(
+        err instanceof Error ? err.message : "Failed to fetch patient details.",
+      );
+    } finally {
+      setPatientLoading(false);
+    }
+  };
+
+  const calculateAge = (dateOfBirth?: string) => {
+    if (!dateOfBirth) return "N/A";
+    const birthDate = new Date(dateOfBirth);
+    if (Number.isNaN(birthDate.getTime())) return "N/A";
+    const today = new Date();
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDifference = today.getMonth() - birthDate.getMonth();
+    if (
+      monthDifference < 0 ||
+      (monthDifference === 0 && today.getDate() < birthDate.getDate())
+    ) {
+      age--;
+    }
+    return age;
+  };
+
   // Fixed to use `records` instead of `filteredRecords`
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -121,6 +202,143 @@ export default function FollowUpPage() {
           onClose={() => setShowModal(false)}
           onAddFollowUp={handleAddFollowUp}
         />
+      )}
+
+      {patientDrawerOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-xs">
+          <div className="w-full max-w-[420px] bg-white h-full shadow-2xl flex flex-col border-l border-[#dde5e7] animate-in slide-in-from-right duration-300">
+            <div className="p-6 border-b border-[#f0f4f5] flex items-center justify-between bg-[#f8fafb]">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-[#3a9898] text-white flex items-center justify-center font-bold text-lg overflow-hidden shrink-0">
+                  {viewPatient?.photoUrl || viewPatient?.photo_url ? (
+                    <img
+                      src={viewPatient.photoUrl || viewPatient.photo_url || ""}
+                      alt={
+                        viewPatient.firstName ||
+                        viewPatient.first_name ||
+                        viewPatient.name ||
+                        "Patient"
+                      }
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    (
+                      viewPatient?.firstName ||
+                      viewPatient?.first_name ||
+                      viewPatient?.name ||
+                      "P"
+                    )
+                      .charAt(0)
+                      .toUpperCase()
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#1a2632]">
+                    {viewPatient
+                      ? `${viewPatient.firstName || viewPatient.first_name || viewPatient.name || ""} ${viewPatient.lastName || viewPatient.last_name || ""}`.trim()
+                      : "Patient Details"}
+                  </h3>
+                  <p className="text-xs text-[#3a9898] font-semibold">
+                    {viewPatient?.mrn || `MRN-${viewPatient?.id || ""}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPatientDrawerOpen(false)}
+                className="w-8 h-8 rounded-lg hover:bg-white flex items-center justify-center text-[#8b9bae] border border-transparent hover:border-[#dde5e7] cursor-pointer"
+                aria-label="Close patient details"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {patientLoading ? (
+                <div className="flex items-center justify-center gap-2 py-12 text-[#8b9bae]">
+                  <Loader2 size={20} className="animate-spin text-[#3a9898]" />
+                  <span className="text-xs">Loading patient details...</span>
+                </div>
+              ) : patientError ? (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+                  {patientError}
+                </div>
+              ) : viewPatient ? (
+                <>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#f8fafb] border border-[#e8edf2]">
+                    <span className="text-xs font-semibold text-[#5a6a76]">
+                      Patient Status
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 capitalize">
+                      <ShieldCheck size={13} />
+                      {viewPatient.status || "Active"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-bold text-[#8b9bae] uppercase tracking-wider">
+                      Contact & Personal Info
+                    </h4>
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center gap-2.5 text-[#1a2632]">
+                        <Phone size={14} className="text-[#3a9898]" />
+                        <span>
+                          {viewPatient.phone || viewPatient.mobile || "N/A"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-[#1a2632]">
+                        <User size={14} className="text-[#3a9898]" />
+                        <span>
+                          Gender:{" "}
+                          <strong className="capitalize">
+                            {viewPatient.gender || "N/A"}
+                          </strong>{" "}
+                          / Age:{" "}
+                          <strong>
+                            {calculateAge(
+                              viewPatient.dateOfBirth ||
+                                viewPatient.date_of_birth,
+                            )}
+                          </strong>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-[#1a2632]">
+                        <Droplet size={14} className="text-[#e11d48]" />
+                        <span>
+                          Blood Group:{" "}
+                          <strong>
+                            {viewPatient.bloodGroup ||
+                              viewPatient.blood_group ||
+                              "N/A"}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-bold text-[#8b9bae] uppercase tracking-wider">
+                      Appointment Log
+                    </h4>
+                    <div className="space-y-2 text-xs bg-[#f8fafb] p-3.5 rounded-xl border border-[#e8edf2]">
+                      <div className="flex items-center justify-between text-[#1a2632]">
+                        <span className="flex items-center gap-1.5 text-[#5a6a76]">
+                          <Calendar size={13} className="text-[#3a9898]" />
+                          Appointment Date:
+                        </span>
+                        <span className="font-semibold">
+                          {viewPatient.appointmentDate ||
+                            viewPatient.appointment_date ||
+                            "N/A"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="bg-white rounded-2xl shadow-sm border border-[#dde5e7] overflow-hidden">
@@ -336,12 +554,12 @@ export default function FollowUpPage() {
                       {/* Action Icons */}
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-1.5">
-                          <button
+                          {/* <button
                             title="Message / Chat"
                             className="p-1.5 text-[#3a9898] bg-[#f0f4f5] border border-[#d2e3e3] rounded-md hover:bg-[#3a9898] hover:text-white transition-colors cursor-pointer"
                           >
                             <MessageSquare size={14} />
-                          </button>
+                          </button> */}
                           {row.status !== "Completed" && (
                             <button
                               onClick={() => handleMarkCompleted(row.id)}
@@ -352,6 +570,7 @@ export default function FollowUpPage() {
                             </button>
                           )}
                           <button
+                            onClick={() => handleViewPatient(row.id)}
                             title="Patient Profile"
                             className="p-1.5 text-[#3a9898] bg-[#f0f4f5] border border-[#d2e3e3] rounded-md hover:bg-[#3a9898] hover:text-white transition-colors cursor-pointer"
                           >

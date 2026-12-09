@@ -38,13 +38,17 @@ export interface FinanceOverviewData {
 export default function FinanceOverview() {
   const [selectedMonth, setSelectedMonth] = useState("October 2026");
   const [entryFilter, setEntryFilter] = useState("Both entries");
-  const [overviewData, setOverviewData] = useState<FinanceOverviewData | null>(null);
+  const [overviewData, setOverviewData] = useState<FinanceOverviewData | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
 
   const fetchOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch(API_ENDPOINTS.hospitalFinanceOverview, { method: "GET" });
+      const res = await apiFetch(API_ENDPOINTS.hospitalFinanceOverview, {
+        method: "GET",
+      });
       const data = typeof res?.json === "function" ? await res.json() : res;
 
       if (data?.data) {
@@ -63,7 +67,9 @@ export default function FinanceOverview() {
     fetchOverview();
   }, [fetchOverview]);
 
-  const chartData = overviewData?.monthlyTrend?.length ? overviewData.monthlyTrend : defaultRevenueData;
+  const chartData = overviewData?.monthlyTrend?.length
+    ? overviewData.monthlyTrend
+    : defaultRevenueData;
 
   return (
     <div className="space-y-4 animate-in fade-in duration-300 font-sans">
@@ -89,7 +95,10 @@ export default function FinanceOverview() {
             className="p-1.5 text-[#8b9bae] hover:text-[#3a9898] hover:bg-[#eaf6f5] rounded-lg transition-colors cursor-pointer"
             title="Refresh Overview"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin text-[#3a9898]" : ""} />
+            <RefreshCw
+              size={14}
+              className={loading ? "animate-spin text-[#3a9898]" : ""}
+            />
           </button>
         </div>
 
@@ -109,11 +118,15 @@ export default function FinanceOverview() {
               Net profit - {selectedMonth}
             </p>
             <h3 className="text-xl font-black mt-1">
-              ₹{(overviewData?.netProfit ?? 30000).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              ₹
+              {(overviewData?.netProfit ?? 0).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </h3>
           </div>
           <div className="mt-4 text-[11px] font-semibold text-white/95">
-            Margin {overviewData?.margin ?? 40}%
+            Margin {overviewData?.margin ?? 0}%
           </div>
         </div>
 
@@ -122,7 +135,11 @@ export default function FinanceOverview() {
           <div>
             <p className="text-[11px] font-semibold text-[#8b9bae]">Income</p>
             <h3 className="text-xl font-black text-emerald-600 mt-1">
-              ₹{(overviewData?.income ?? 75000).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              ₹
+              {(overviewData?.income ?? 0).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </h3>
           </div>
           <div className="mt-4 text-[11px] text-[#8b9bae]">This month</div>
@@ -133,7 +150,11 @@ export default function FinanceOverview() {
           <div>
             <p className="text-[11px] font-semibold text-[#8b9bae]">Expense</p>
             <h3 className="text-xl font-black text-[#1a2632] mt-1">
-              ₹{(overviewData?.expense ?? 45000).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              ₹
+              {(overviewData?.expense ?? 0).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </h3>
           </div>
           <div className="mt-4 text-[11px] text-[#8b9bae]">This month</div>
@@ -146,7 +167,11 @@ export default function FinanceOverview() {
               Cash & bank balance
             </p>
             <h3 className="text-xl font-black text-[#1a2632] mt-1">
-              ₹{(overviewData?.cashBankBalance ?? 120000).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              ₹
+              {(overviewData?.cashBankBalance ?? 0).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </h3>
           </div>
           <div className="mt-4 text-[11px] font-bold text-[#3a9898] cursor-pointer hover:underline">

@@ -1,84 +1,58 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Plus,
   Trash2,
   Clock,
   CalendarX,
   Stethoscope,
-  CheckCircle2,
 } from "lucide-react";
+import type { ServiceFee as Service, WorkingDay, WorkingHoursSettings } from "../settingsApi";
+import SaveStatus, { useSettingsSave } from "../SaveStatus";
 
-interface Service {
-  id: string;
-  dept: string;
-  serviceName: string;
-  fee: number;
-}
-
-export default function WorkingHoursTab() {
-  const [days, setDays] = useState([
-    { day: "Monday", active: true, open: "09:00", close: "20:00" },
-    { day: "Tuesday", active: true, open: "09:00", close: "20:00" },
-    { day: "Wednesday", active: true, open: "09:00", close: "20:00" },
-    { day: "Thursday", active: true, open: "09:00", close: "20:00" },
-    { day: "Friday", active: true, open: "09:00", close: "20:00" },
-    { day: "Saturday", active: true, open: "09:00", close: "18:00" },
-    { day: "Sunday", active: false, open: "10:00", close: "14:00" },
-  ]);
-
-  const [holidays, setHolidays] = useState([
-    { date: "2026-10-02", reason: "Gandhi Jayanti" },
-    { date: "2026-11-08", reason: "Diwali Special Holiday" },
-  ]);
-
+export default function WorkingHoursTab({
+  initial,
+  onSaved,
+}: {
+  initial: WorkingHoursSettings;
+  onSaved: (data: WorkingHoursSettings) => void;
+}) {
+  const [days, setDays] = useState<WorkingDay[]>(initial.days);
+  const [holidays, setHolidays] = useState(initial.holidays);
   const [newHoliday, setNewHoliday] = useState({ date: "", reason: "" });
-
-  const [services, setServices] = useState<Service[]>([
-    {
-      id: "1",
-      dept: "Dental",
-      serviceName: "General Dental Consultation",
-      fee: 400,
-    },
-    {
-      id: "2",
-      dept: "Dental",
-      serviceName: "Root Canal Treatment (RCT)",
-      fee: 3500,
-    },
-    {
-      id: "3",
-      dept: "Pediatrics",
-      serviceName: "Child Health Checkup",
-      fee: 500,
-    },
-    {
-      id: "4",
-      dept: "General OPD",
-      serviceName: "General Physician Consultation",
-      fee: 300,
-    },
-  ]);
-
+  const [services, setServices] = useState<Service[]>(initial.services);
   const [newService, setNewService] = useState({
     dept: "Dental",
     serviceName: "",
     fee: "",
   });
-  const [saved, setSaved] = useState(false);
+  const { state, save } = useSettingsSave<WorkingHoursSettings>(
+    "working-hours",
+    "Timings & Services saved!",
+    onSaved,
+  );
+
+  useEffect(() => {
+    setDays(initial.days);
+    setHolidays(initial.holidays);
+    setServices(initial.services);
+  }, [initial]);
 
   const inputCls =
     "bg-[#f8fafb] border border-[#e2e8ed] rounded-lg px-3 py-1.5 text-xs text-[#1a2632] focus:outline-none focus:border-[#3a9898]";
 
-  const toggleDay = (index: number) => {
-    const updated = [...days];
-    updated[index].active = !updated[index].active;
-    setDays(updated);
-  };
+  const updateDay = (index: number, patch: Partial<WorkingDay>) =>
+    setDays((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
+
+  const toggleDay = (index: number) => updateDay(index, { active: !days[index].active });
 
   const addHoliday = () => {
-    if (!newHoliday.date || !newHoliday.reason) return;
-    setHolidays([...holidays, newHoliday]);
+    if (!newHoliday.date || !newHoliday.reason.trim()) return;
+    if (holidays.some((h) => h.date === newHoliday.date)) return;
+    setHolidays(
+      [...holidays, { date: newHoliday.date, reason: newHoliday.reason.trim() }].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      ),
+    );
     setNewHoliday({ date: "", reason: "" });
   };
 
@@ -87,7 +61,7 @@ export default function WorkingHoursTab() {
   };
 
   const addService = () => {
-    if (!newService.serviceName || !newService.fee) return;
+    if (!newService.serviceName.trim() || newService.fee === "" || Number(newService.fee) < 0) return;
     setServices([
       ...services,
       {
@@ -140,22 +114,14 @@ export default function WorkingHoursTab() {
                   <input
                     type="time"
                     value={item.open}
-                    onChange={(e) => {
-                      const updated = [...days];
-                      updated[index].open = e.target.value;
-                      setDays(updated);
-                    }}
+                    onChange={(e) => updateDay(index, { open: e.target.value })}
                     className={inputCls}
                   />
                   <span>to</span>
                   <input
                     type="time"
                     value={item.close}
-                    onChange={(e) => {
-                      const updated = [...days];
-                      updated[index].close = e.target.value;
-                      setDays(updated);
-                    }}
+                    onChange={(e) => updateDay(index, { close: e.target.value })}
                     className={inputCls}
                   />
                 </div>
@@ -203,6 +169,9 @@ export default function WorkingHoursTab() {
           </button>
         </div>
 
+        {holidays.length === 0 && (
+          <p className="text-[11px] text-[#8b9bae] mt-3">No holidays added yet.</p>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
           {holidays.map((h, i) => (
             <div
@@ -276,6 +245,9 @@ export default function WorkingHoursTab() {
         </div>
 
         <div className="divide-y divide-[#eef3f5] border border-[#dde5e7] rounded-xl overflow-hidden">
+          {services.length === 0 && (
+            <p className="p-3.5 text-[11px] text-[#8b9bae]">No services added yet.</p>
+          )}
           {services.map((s) => (
             <div
               key={s.id}
@@ -306,24 +278,11 @@ export default function WorkingHoursTab() {
       </div>
 
       {/* Save Button */}
-      <div className="flex items-center justify-between pt-2">
-        {saved ? (
-          <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
-            <CheckCircle2 size={16} /> Timings & Services saved!
-          </span>
-        ) : (
-          <span />
-        )}
-        <button
-          onClick={() => {
-            setSaved(true);
-            setTimeout(() => setSaved(false), 3000);
-          }}
-          className="px-6 py-2.5 bg-[#3a9898] hover:bg-[#2b6e6e] text-white text-xs font-bold rounded-xl transition-all shadow-sm"
-        >
-          Save Timings & Fees
-        </button>
-      </div>
+      <SaveStatus
+        state={state}
+        label="Save Timings & Fees"
+        onSave={() => save({ days, holidays, services })}
+      />
     </div>
   );
 }

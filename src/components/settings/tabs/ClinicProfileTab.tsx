@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Building2,
   Upload,
@@ -6,26 +6,29 @@ import {
   Phone,
   MapPin,
   FileText,
-  CheckCircle2,
 } from "lucide-react";
+import type { ProfileSettings } from "../settingsApi";
+import SaveStatus, { useSettingsSave } from "../SaveStatus";
 
-export default function ClinicProfileTab() {
-  const [profile, setProfile] = useState({
-    clinicName: "Apex Dental & Healthcare Centre",
-    tagline: "Advanced Oral Care & Multispecialty Clinic",
-    phone: "+91 98765 43210",
-    altPhone: "+91 044 2345 6789",
-    email: "contact@apexdental.com",
-    addressLine1: "12, Main Canal Bank Road",
-    addressLine2: "Near Gandhi Statue, Adyar",
-    city: "Chennai",
-    state: "Tamil Nadu",
-    pincode: "600020",
-    gstNumber: "33AAAAA0000A1Z5",
-    regNumber: "TN-MED-2024-8891",
-  });
+const MAX_LOGO_BYTES = 500 * 1024;
 
-  const [saved, setSaved] = useState(false);
+export default function ClinicProfileTab({
+  initial,
+  onSaved,
+}: {
+  initial: ProfileSettings;
+  onSaved: (data: ProfileSettings) => void;
+}) {
+  const [profile, setProfile] = useState<ProfileSettings>(initial);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const { state, save } = useSettingsSave<ProfileSettings>(
+    "profile",
+    "Profile settings saved successfully!",
+    onSaved,
+  );
+
+  useEffect(() => setProfile(initial), [initial]);
 
   const inputCls =
     "w-full bg-[#f8fafb] border border-[#e2e8ed] rounded-[10px] px-3.5 py-2.5 text-xs text-[#1a2632] focus:outline-none focus:border-[#3a9898] focus:ring-1 focus:ring-[#3a9898]/20 transition-all placeholder:text-[#b0bec8]";
@@ -33,8 +36,24 @@ export default function ClinicProfileTab() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    save(profile);
+  };
+
+  const handleLogoFile = (file?: File) => {
+    setLogoError(null);
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(file.type)) {
+      setLogoError("Please choose a PNG, JPG, WEBP or SVG image.");
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      setLogoError("Logo must be smaller than 500 KB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setProfile((p) => ({ ...p, logo: String(reader.result) }));
+    reader.onerror = () => setLogoError("Could not read the selected file.");
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -43,12 +62,31 @@ export default function ClinicProfileTab() {
       <div className="border border-[#e8edf2] rounded-xl p-5 bg-[#f8fafb]">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-20 h-20 rounded-2xl bg-[#eaf6f5] border border-[#c4e4e0] flex flex-col items-center justify-center text-[#3a9898] font-bold text-center p-2 relative group cursor-pointer">
-              <Building2 size={28} />
-              <span className="text-[9px] uppercase tracking-wider mt-1 font-extrabold">
-                Logo
-              </span>
+            <div
+              onClick={() => fileInput.current?.click()}
+              className="w-20 h-20 rounded-2xl bg-[#eaf6f5] border border-[#c4e4e0] flex flex-col items-center justify-center text-[#3a9898] font-bold text-center p-2 relative group cursor-pointer overflow-hidden"
+            >
+              {profile.logo ? (
+                <img src={profile.logo} alt="Clinic logo" className="w-full h-full object-contain" />
+              ) : (
+                <>
+                  <Building2 size={28} />
+                  <span className="text-[9px] uppercase tracking-wider mt-1 font-extrabold">
+                    Logo
+                  </span>
+                </>
+              )}
             </div>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              className="hidden"
+              onChange={(e) => {
+                handleLogoFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
             <div>
               <h4 className="text-sm font-bold text-[#1a2632]">
                 Clinic Brand Identity
@@ -60,17 +98,27 @@ export default function ClinicProfileTab() {
               <div className="flex gap-2 mt-2">
                 <button
                   type="button"
+                  onClick={() => fileInput.current?.click()}
                   className="px-3 py-1.5 bg-[#3a9898] text-white text-xs font-semibold rounded-lg hover:bg-[#2b6e6e] transition-all flex items-center gap-1.5"
                 >
                   <Upload size={12} /> Upload Logo
                 </button>
                 <button
                   type="button"
-                  className="px-3 py-1.5 bg-white border border-[#dde5e7] text-[#5a6a76] text-xs font-semibold rounded-lg hover:bg-[#f0f4f5]"
+                  disabled={!profile.logo}
+                  onClick={() => setProfile((p) => ({ ...p, logo: null }))}
+                  className="px-3 py-1.5 bg-white border border-[#dde5e7] text-[#5a6a76] text-xs font-semibold rounded-lg hover:bg-[#f0f4f5] disabled:opacity-50"
                 >
                   Remove
                 </button>
               </div>
+              {logoError ? (
+                <p className="text-[11px] text-rose-600 font-semibold mt-1.5">{logoError}</p>
+              ) : (
+                <p className="text-[10.5px] text-[#8b9bae] mt-1.5">
+                  PNG, JPG, WEBP or SVG · max 500 KB · saved with "Save Profile Changes"
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -243,21 +291,7 @@ export default function ClinicProfileTab() {
       </div>
 
       {/* Save Action */}
-      <div className="flex items-center justify-between pt-2">
-        {saved ? (
-          <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
-            <CheckCircle2 size={16} /> Profile settings saved successfully!
-          </span>
-        ) : (
-          <span />
-        )}
-        <button
-          type="submit"
-          className="px-6 py-2.5 bg-[#3a9898] hover:bg-[#2b6e6e] text-white text-xs font-bold rounded-xl transition-all shadow-sm"
-        >
-          Save Profile Changes
-        </button>
-      </div>
+      <SaveStatus state={state} label="Save Profile Changes" type="submit" />
     </form>
   );
 }

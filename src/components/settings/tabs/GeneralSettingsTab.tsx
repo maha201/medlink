@@ -1,19 +1,23 @@
-import { useState } from "react";
-import { User, Globe, Bell, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { User, Globe, Bell, ShieldCheck } from "lucide-react";
+import type { GeneralSettings } from "../settingsApi";
+import SaveStatus, { useSettingsSave } from "../SaveStatus";
 
-export default function GeneralSettingsTab() {
-  const [general, setGeneral] = useState({
-    patientIdPrefix: "PID-2026-",
-    nextPatientNo: "05420",
-    language: "English",
-    smsAlerts: true,
-    whatsappAlerts: true,
-    emailAlerts: false,
-    twoFactorAuth: true,
-    sessionTimeout: "30",
-  });
+export default function GeneralSettingsTab({
+  initial,
+  onSaved,
+}: {
+  initial: GeneralSettings;
+  onSaved: (data: GeneralSettings) => void;
+}) {
+  const [general, setGeneral] = useState<GeneralSettings>(initial);
+  const { state, save } = useSettingsSave<GeneralSettings>(
+    "general",
+    "General system settings saved!",
+    onSaved,
+  );
 
-  const [saved, setSaved] = useState(false);
+  useEffect(() => setGeneral(initial), [initial]);
 
   const inputCls =
     "w-full bg-[#f8fafb] border border-[#e2e8ed] rounded-[10px] px-3.5 py-2.5 text-xs text-[#1a2632] focus:outline-none focus:border-[#3a9898] focus:ring-1 focus:ring-[#3a9898]/20 transition-all";
@@ -169,24 +173,7 @@ export default function GeneralSettingsTab() {
       </div>
 
       {/* Save Action */}
-      <div className="flex items-center justify-between pt-2">
-        {saved ? (
-          <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
-            <CheckCircle2 size={16} /> General system settings saved!
-          </span>
-        ) : (
-          <span />
-        )}
-        <button
-          onClick={() => {
-            setSaved(true);
-            setTimeout(() => setSaved(false), 3000);
-          }}
-          className="px-6 py-2.5 bg-[#3a9898] hover:bg-[#2b6e6e] text-white text-xs font-bold rounded-xl transition-all shadow-sm"
-        >
-          Save General Preferences
-        </button>
-      </div>
+      <SaveStatus state={state} label="Save General Preferences" onSave={() => save(general)} />
     </div>
   );
 }

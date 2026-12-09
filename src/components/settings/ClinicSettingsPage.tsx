@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  AlertCircle,
+  Loader2,
+  RefreshCw,
   Building2,
   Clock,
   Calendar,
@@ -16,6 +19,8 @@ import WorkingHoursTab from "./tabs/WorkingHoursTab";
 import AppointmentSettingsTab from "./tabs/AppointmentSettingsTab";
 import BillingPrescriptionTab from "./tabs/BillingPrescriptionTab";
 import GeneralSettingsTab from "./tabs/GeneralSettingsTab";
+import { fetchClinicSettings, type ClinicSettings } from "./settingsApi";
+import { ApiError } from "@/lib/api/apiJson";
 
 const TABS = [
   {
@@ -52,6 +57,34 @@ const TABS = [
 
 export default function ClinicSettingsPage() {
   const [activeTab, setActiveTab] = useState("profile");
+  const [settings, setSettings] = useState<ClinicSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadSettings = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      setSettings(await fetchClinicSettings());
+    } catch (err) {
+      setLoadError(
+        err instanceof ApiError ? err.message : "Failed to load clinic settings.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSettings();
+  }, [loadSettings]);
+
+  const updateSection = useCallback(
+    <K extends keyof ClinicSettings>(key: K) =>
+      (data: ClinicSettings[K]) =>
+        setSettings((prev) => (prev ? { ...prev, [key]: data } : prev)),
+    [],
+  );
 
   return (
     <div className="animate-in fade-in duration-500">
@@ -170,11 +203,43 @@ export default function ClinicSettingsPage() {
 
           {/* Right Main Content Tab View */}
           <div className="lg:col-span-8 xl:col-span-9 p-6 bg-white">
-            {activeTab === "profile" && <ClinicProfileTab />}
-            {activeTab === "working_hours" && <WorkingHoursTab />}
-            {activeTab === "appointments" && <AppointmentSettingsTab />}
-            {activeTab === "billing" && <BillingPrescriptionTab />}
-            {activeTab === "general" && <GeneralSettingsTab />}
+            {loading ? (
+              <div className="h-full min-h-[400px] flex flex-col items-center justify-center gap-3 text-[#8b9bae]">
+                <Loader2 size={26} className="animate-spin text-[#3a9898]" />
+                <span className="text-xs font-semibold">Loading clinic settings...</span>
+              </div>
+            ) : loadError || !settings ? (
+              <div className="h-full min-h-[400px] flex flex-col items-center justify-center gap-3 text-center">
+                <AlertCircle size={28} className="text-rose-500" />
+                <p className="text-sm font-bold text-[#1a2632]">Could not load settings</p>
+                <p className="text-xs text-[#8b9bae] max-w-sm">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={loadSettings}
+                  className="mt-1 px-4 py-2 bg-[#3a9898] hover:bg-[#2b6e6e] text-white text-xs font-bold rounded-xl flex items-center gap-1.5"
+                >
+                  <RefreshCw size={13} /> Retry
+                </button>
+              </div>
+            ) : (
+              <>
+                {activeTab === "profile" && (
+                  <ClinicProfileTab initial={settings.profile} onSaved={updateSection("profile")} />
+                )}
+                {activeTab === "working_hours" && (
+                  <WorkingHoursTab initial={settings.workingHours} onSaved={updateSection("workingHours")} />
+                )}
+                {activeTab === "appointments" && (
+                  <AppointmentSettingsTab initial={settings.appointment} onSaved={updateSection("appointment")} />
+                )}
+                {activeTab === "billing" && (
+                  <BillingPrescriptionTab initial={settings.billing} onSaved={updateSection("billing")} />
+                )}
+                {activeTab === "general" && (
+                  <GeneralSettingsTab initial={settings.general} onSaved={updateSection("general")} />
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>

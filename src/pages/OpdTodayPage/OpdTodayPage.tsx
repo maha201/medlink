@@ -49,12 +49,15 @@ export default function OpdTodayPage() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [updating, setUpdating] = useState(false);
 
+  const todayDate = new Date().toISOString().split("T")[0];
+
   const fetchOpdAppointments = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const queryParams = new URLSearchParams({
         consultation_type: "walk_in",
+        date: todayDate,
         page: currentPage.toString(),
         limit: "10",
       });
@@ -212,7 +215,7 @@ export default function OpdTodayPage() {
                     <span className="font-semibold text-[#1a2632]">
                       {viewAppointment.appointmentDate ||
                         viewAppointment.date ||
-                        "2026-10-18"}
+                        todayDate}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -419,7 +422,17 @@ export default function OpdTodayPage() {
         {/* Header & Filters */}
         <div className="p-6 border-b border-[#dde5e7] flex justify-between items-center bg-white flex-wrap gap-4">
           <div className="flex items-center gap-3">
-            <h2 className="text-xl font-bold text-[#1a2632]">OPD - Today</h2>
+            <div>
+              <h2 className="text-xl font-bold text-[#1a2632]">OPD - Today</h2>
+              <p className="text-xs text-[#8b9bae] mt-0.5">
+                {new Date().toLocaleDateString("en-IN", {
+                  weekday: "long",
+                  year: "numeric",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </p>
+            </div>
             <button
               onClick={fetchOpdAppointments}
               title="Refresh Data"
@@ -427,18 +440,6 @@ export default function OpdTodayPage() {
             >
               <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             </button>
-          </div>
-
-          <div className="flex gap-2">
-            {["Doctor", "Consultation Type", "Status"].map((filter) => (
-              <button
-                key={filter}
-                className="flex items-center gap-2 px-4 py-2 bg-[#f5f7f8] hover:bg-[#eaf6f5] text-[#5a6a76] hover:text-[#3a9898] text-xs font-semibold rounded-full transition-colors border border-[#dde5e7] hover:border-[#b5d9d5]"
-              >
-                {filter}
-                <ChevronDown size={14} />
-              </button>
-            ))}
           </div>
         </div>
 
@@ -522,7 +523,7 @@ export default function OpdTodayPage() {
                     row.appointmentDate ||
                     row.date ||
                     row.created_at?.split("T")[0] ||
-                    "2026-10-18";
+                    todayDate;
                   const status = row.status || "scheduled";
 
                   return (
@@ -580,7 +581,11 @@ export default function OpdTodayPage() {
                       <td className="py-4 px-4 text-xs font-semibold text-[#1a2632] whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <Calendar size={13} className="text-[#8b9bae]" />
-                          <span>{appointmentDate}</span>
+                          <span>
+                            {appointmentDate === todayDate
+                              ? "Today"
+                              : appointmentDate}
+                          </span>
                         </div>
                       </td>
 

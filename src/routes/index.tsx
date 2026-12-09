@@ -55,6 +55,7 @@ const AddItemModal = lazy(() => import("@/pages/inventory/AddItemModal"));
 const PharmacyPage = lazy(() => import("@/pages/pharmacy/PharmacyPage"));
 const LaboratoryPage = lazy(() => import("@/pages/visitors/VisitorsPage"));
 const BillingPage = lazy(() => import("@/pages/billing/BillingPage"));
+const InvoicePage = lazy(() => import("@/pages/billing/InvoicePage"));
 const ReportsPage = lazy(() => import("@/pages/reports/ReportsPage"));
 const MessagesPage = lazy(() => import("@/pages/messages/MessagesPage"));
 const NotFoundPage = lazy(() => import("@/pages/errors/NotFoundPage"));
@@ -196,6 +197,7 @@ export const router = createBrowserRouter([
           { path: "/pharmacy", element: S(<PharmacyPage />) },
           { path: "/laboratory", element: S(<LaboratoryPage />) },
           { path: "/billing", element: S(<BillingPage />) },
+          { path: "/billing/invoices/:id", element: S(<InvoicePage />) },
           { path: "/reports", element: S(<ReportsPage />) },
           { path: "/messages", element: S(<MessagesPage />) },
           { path: "/settings", element: S(<ClinicSettingsPage />) },

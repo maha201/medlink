@@ -39,9 +39,12 @@ export default function Expenses() {
   const fetchExpenses = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch(`${API_ENDPOINTS.hospitalFinanceExpenses}?limit=50`, {
-        method: "GET",
-      });
+      const res = await apiFetch(
+        `${API_ENDPOINTS.hospitalFinanceExpenses}?limit=50`,
+        {
+          method: "GET",
+        },
+      );
       const data = typeof res?.json === "function" ? await res.json() : res;
 
       if (data?.data && Array.isArray(data.data)) {
@@ -72,10 +75,13 @@ export default function Expenses() {
     setUpdating(true);
 
     try {
-      await apiFetch(`${API_ENDPOINTS.hospitalFinanceExpenses}/${editExpense.id}`, {
-        method: "PUT",
-        body: JSON.stringify(editExpense),
-      });
+      await apiFetch(
+        `${API_ENDPOINTS.hospitalFinanceExpenses}/${editExpense.id}`,
+        {
+          method: "PUT",
+          body: JSON.stringify(editExpense),
+        },
+      );
 
       setExpenses((prev) =>
         prev.map((item) => (item.id === editExpense.id ? editExpense : item)),
@@ -200,25 +206,6 @@ export default function Expenses() {
                   {viewExpense.description}
                 </p>
               </div>
-            </div>
-
-            <div className="p-4 border-t border-[#f0f4f5] bg-[#f8fafb] flex gap-2">
-              <button
-                onClick={() => {
-                  setEditExpense(viewExpense);
-                }}
-                className="w-1/2 py-2.5 bg-white border border-[#dde500] hover:border-[#3a9898] text-[#1a2632] text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Edit size={14} className="text-[#3a9898]" /> Edit
-              </button>
-              <button
-                onClick={() => {
-                  setDeleteId(viewExpense.id);
-                }}
-                className="w-1/2 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 size={14} /> Delete
-              </button>
             </div>
           </div>
         </div>

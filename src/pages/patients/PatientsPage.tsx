@@ -17,7 +17,7 @@ import {
   Droplet,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import RegisterPatientModal from "./AddPatientPage";
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
 
@@ -48,6 +48,13 @@ export default function PatientsPage() {
   >(null);
   const [viewPatient, setViewPatient] = useState<Patient | null>(null);
 
+  // Filter states
+  const [statusFilter, setStatusFilter] = useState("");
+  const [genderFilter, setGenderFilter] = useState("");
+  const [bloodFilter, setBloodFilter] = useState("");
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
   // Pagination states
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
@@ -58,12 +65,27 @@ export default function PatientsPage() {
   const [patientToDelete, setPatientToDelete] = useState<Patient | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setOpenDropdown(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const fetchPatients = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      const params = new URLSearchParams({ page: String(currentPage), limit: "10" });
+      if (statusFilter) params.set("status", statusFilter);
+      if (genderFilter) params.set("gender", genderFilter);
+      if (bloodFilter) params.set("blood_group", bloodFilter);
+
       const rawResponse = await apiFetch(
-        `${API_ENDPOINTS.hospitalPatients}?page=${currentPage}&limit=10`,
+        `${API_ENDPOINTS.hospitalPatients}?${params.toString()}`,
         { method: "GET" },
       );
 
@@ -90,7 +112,7 @@ export default function PatientsPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentPage]);
+  }, [currentPage, statusFilter, genderFilter, bloodFilter]);
 
   useEffect(() => {
     fetchPatients();
@@ -320,15 +342,45 @@ export default function PatientsPage() {
           </div>
 
           <div className="flex gap-4 items-center">
-            <div className="flex gap-2">
-              {["Status", "Gender", "Blood Group"].map((filter) => (
-                <button
-                  key={filter}
-                  className="flex items-center gap-2 px-4 py-2 bg-[#f5f7f8] hover:bg-[#eaf6f5] text-[#5a6a76] hover:text-[#3a9898] text-xs font-semibold rounded-full transition-colors border border-[#dde5e7] hover:border-[#b5d9d5] cursor-pointer"
-                >
-                  {filter}
-                  <ChevronDown size={14} />
-                </button>
+            <div className="flex gap-2" ref={dropdownRef}>
+              {/* Status Filter */}
+              {([
+                { key: "Status", value: statusFilter, options: ["active", "inactive"], setter: (v: string) => { setStatusFilter(v); setCurrentPage(1); } },
+                { key: "Gender", value: genderFilter, options: ["male", "female", "other"], setter: (v: string) => { setGenderFilter(v); setCurrentPage(1); } },
+                { key: "Blood Group", value: bloodFilter, options: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"], setter: (v: string) => { setBloodFilter(v); setCurrentPage(1); } },
+              ] as const).map(({ key, value, options, setter }) => (
+                <div key={key} className="relative">
+                  <button
+                    onClick={() => setOpenDropdown(openDropdown === key ? null : key)}
+                    className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors border cursor-pointer ${
+                      value
+                        ? "bg-[#eaf6f5] text-[#3a9898] border-[#b5d9d5]"
+                        : "bg-[#f5f7f8] hover:bg-[#eaf6f5] text-[#5a6a76] hover:text-[#3a9898] border-[#dde5e7] hover:border-[#b5d9d5]"
+                    }`}
+                  >
+                    {value ? `${key}: ${value}` : key}
+                    {value ? (
+                      <X size={12} onClick={(e) => { e.stopPropagation(); setter(""); }} />
+                    ) : (
+                      <ChevronDown size={14} />
+                    )}
+                  </button>
+                  {openDropdown === key && (
+                    <div className="absolute top-full mt-1 left-0 z-20 bg-white border border-[#dde5e7] rounded-xl shadow-lg py-1 min-w-[130px]">
+                      {options.map((opt) => (
+                        <button
+                          key={opt}
+                          onClick={() => { setter(opt); setOpenDropdown(null); }}
+                          className={`w-full text-left px-4 py-2 text-xs hover:bg-[#eaf6f5] hover:text-[#3a9898] transition-colors capitalize cursor-pointer ${
+                            value === opt ? "text-[#3a9898] font-bold" : "text-[#5a6a76]"
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
 

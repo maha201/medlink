@@ -658,7 +658,7 @@ export default function AppLayout() {
                 </h4>
 
                 <p className="text-[9px] text-[#5a6a76] mt-1 mb-3 leading-tight px-0.5">
-                  Unlock premium features & enhance your experience!
+                  Unlock premium features
                 </p>
 
                 <button
@@ -697,31 +697,36 @@ export default function AppLayout() {
 
         <header className="h-20 px-8 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
           <div>
-            {location.pathname === "/dashboard" && (
-              <h1 className="text-2xl font-bold text-[#1a2632]">Dashboard</h1>
-            )}
-
-            {location.pathname === "/patients" && (
-              <h1 className="text-2xl font-bold text-[#1a2632]">Patients</h1>
-            )}
-
-            {location.pathname === "/appointments" && (
-              <h1 className="text-2xl font-bold text-[#1a2632]">
-                Appointments
-              </h1>
-            )}
-
-            {location.pathname === "/doctor-profile" && (
-              <h1 className="text-2xl font-bold text-[#1a2632]">
-                Doctor Profile & Timings
-              </h1>
-            )}
-
-            {location.pathname === "/dashboard" && (
-              <p className="text-[#8b9bae] text-xs font-medium mt-0.5">
-                Hello Dr. James, welcome back!
-              </p>
-            )}
+            {(() => {
+              const allItems = [...navItems, ...posNavItems];
+              const matched =
+                allItems.find((item) =>
+                  item.path
+                    ? location.pathname === item.path ||
+                      location.pathname.startsWith(item.path + "/")
+                    : item.children?.some((c) =>
+                        location.pathname.startsWith(c.path),
+                      ),
+                ) ??
+                allItems
+                  .flatMap((i) => i.children ?? [])
+                  .find((c) => location.pathname.startsWith(c.path));
+              const title = matched?.name ?? "";
+              return (
+                <>
+                  {title && (
+                    <h1 className="text-2xl font-bold text-[#1a2632]">
+                      {title}
+                    </h1>
+                  )}
+                  {location.pathname === "/dashboard" && (
+                    <p className="text-[#8b9bae] text-xs font-medium mt-0.5">
+                      Hello Dr. James, welcome back!
+                    </p>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* ==================================================

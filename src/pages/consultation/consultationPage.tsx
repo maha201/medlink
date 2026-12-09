@@ -50,68 +50,6 @@ export default function ConsultationPage() {
   // Pagination states
   const [currentPage] = useState<number>(1);
 
-  // Fetch Consultations
-  const fetchConsultations = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const hospitalId = localStorage.getItem("hospitalId") || "";
-      const patientId = localStorage.getItem("patientId") || "";
-
-      const queryParams = new URLSearchParams({
-        page: String(currentPage),
-        limit: "20",
-        ...(hospitalId && { hospitalId }),
-        ...(patientId && { patientId }),
-      }).toString();
-
-      const rawResponse = await apiFetch(
-        `${API_ENDPOINTS.hospitalAppointments}?${queryParams}`,
-        { method: "GET" },
-      );
-
-      const res =
-        typeof rawResponse?.json === "function"
-          ? await rawResponse.json()
-          : rawResponse;
-
-      const dataList = Array.isArray(res) ? res : res?.data || [];
-
-      const formattedRecords: ConsultationRecord[] = dataList.map(
-        (item: any, index: number) => ({
-          id: String(item.id || item._id || index + 1),
-          name: item.name || item.patientName || "Daniel Wong",
-          patientId: item.patientId || item.patientCode || "PT-2035-078",
-          gender:
-            item.gender?.toLowerCase() === "female" || item.gender === "♀"
-              ? "female"
-              : "male",
-          age: Number(item.age) || 42,
-          reason: item.reason || item.reasonForVisit || "General Consultation",
-          doctor: item.doctor || item.doctorName || "Dr. Sriram",
-          specialty: item.specialty || item.doctorSpecialty || "Cardiology",
-          patientType: item.patientType || "OPD",
-          time: item.time || item.appointmentTime || "10:00 AM",
-          location: item.location || item.room || "Room 102",
-          status: item.status || "Start",
-          highlight: item.highlight || false,
-        }),
-      );
-
-      setRecords(formattedRecords);
-    } catch (err: any) {
-      console.error("Fetch Consultations Error:", err);
-      setError(err?.message || "Consultation data-vai load seyyavillai.");
-    } finally {
-      setLoading(false);
-    }
-  }, [currentPage]);
-
-  useEffect(() => {
-    fetchConsultations();
-  }, [fetchConsultations]);
-
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
       setSelectedIds(records.map((r) => r.id));
@@ -122,12 +60,12 @@ export default function ConsultationPage() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [totalEntries, setTotalEntries] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(1);
-  const fetchPatients = useCallback(async () => {
+  const fetchConsultationsList = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const rawResponse = await apiFetch(
-        `${API_ENDPOINTS.hospitalPatients}?page=${currentPage}&limit=10`,
+        `${API_ENDPOINTS.hospitalConsultations}?page=${currentPage}&limit=10`,
         { method: "GET" },
       );
 
@@ -137,6 +75,62 @@ export default function ConsultationPage() {
           : rawResponse;
 
       const dataList = Array.isArray(res) ? res : res?.data || [];
+
+      const formattedRecords: ConsultationRecord[] = dataList.map(
+        (item: any, index: number) => ({
+          id: String(item.id || item._id || index + 1),
+          name:
+            item.patientName ||
+            item.name ||
+            `${item.patient?.firstName || ""} ${item.patient?.lastName || ""}`.trim() ||
+            "Unknown",
+          patientId:
+            item.patientId ||
+            item.patient_id ||
+            item.mrn ||
+            item.patient?.mrn ||
+            String(item.id),
+          gender:
+            (item.gender || item.patient?.gender)?.toLowerCase() === "female"
+              ? "female"
+              : "male",
+          age: Number(item.age || item.patient?.age) || 0,
+          reason:
+            item.reason ||
+            item.reasonForVisit ||
+            item.reason_for_visit ||
+            item.chief_complaint ||
+            "General Consultation",
+          doctor:
+            item.doctorName ||
+            item.doctor_name ||
+            (item.doctor
+              ? `Dr. ${item.doctor.firstName || ""} ${item.doctor.lastName || ""}`.trim()
+              : "Unassigned"),
+          specialty:
+            item.specialty ||
+            item.doctorSpecialty ||
+            item.doctor?.specialty ||
+            "",
+          patientType:
+            item.patientType ||
+            item.patient_type ||
+            item.consultationType ||
+            "OPD",
+          time:
+            item.time ||
+            item.appointmentTime ||
+            item.appointment_time ||
+            item.created_at?.split("T")[1]?.slice(0, 5) ||
+            "",
+          location:
+            item.location || item.room || item.room_no || "",
+          status: item.status || "Start",
+          highlight: item.highlight || false,
+        }),
+      );
+
+      setRecords(formattedRecords);
       setPatients(dataList);
 
       const totalCount = res?.meta?.total ?? res?.total ?? dataList.length;
@@ -149,16 +143,16 @@ export default function ConsultationPage() {
       setTotalEntries(totalCount);
       setTotalPages(totalPagesCount);
     } catch (err: any) {
-      console.error("Fetch Patients Error:", err);
-      setError(err?.message || "Patients data-vai load seyyavillai.");
+      console.error("Fetch Consultations Error:", err);
+      setError(err?.message || "Consultations data-vai load seyyavillai.");
     } finally {
       setLoading(false);
     }
   }, [currentPage]);
 
   useEffect(() => {
-    fetchPatients();
-  }, [fetchPatients]);
+    fetchConsultationsList();
+  }, [fetchConsultationsList]);
 
   const handleSelectRow = (
     id: string,
@@ -206,7 +200,7 @@ export default function ConsultationPage() {
           initialData={() => {}}
           onClose={() => setShowModal(false)}
           onSuccess={() => {
-            fetchPatients();
+            fetchConsultationsList();
             setShowModal(false);
           }}
         />

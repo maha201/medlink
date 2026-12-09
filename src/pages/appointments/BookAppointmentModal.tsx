@@ -12,7 +12,7 @@ import {
   MapPin,
   UserPlus,
 } from "lucide-react";
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
 
 const apptTypes = [
@@ -22,7 +22,7 @@ const apptTypes = [
     label: "Consultation",
     sub: "Standard visit",
   },
-  { id: "followup", icon: Repeat2, label: "Follow-up", sub: "Post review" },
+  { id: "followup", icon: Repeat2, label: "Follow_up", sub: "Post review" },
   { id: "surgery", icon: Scissors, label: "Surgery", sub: "Operation / OR" },
   {
     id: "emergency",
@@ -32,25 +32,81 @@ const apptTypes = [
   },
 ];
 
-const timeSlots = [
-  "09:00 AM",
-  "09:30 AM",
-  "10:15 AM",
-  "11:00 AM",
-  "02:00 PM",
-  "03:30 PM",
-];
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const parseAvailableSlots = (payload: unknown): string[] => {
+  const data = isRecord(payload) ? (payload.data ?? payload) : payload;
+  const slots = Array.isArray(data)
+    ? data
+    : isRecord(data)
+      ? (data.available_slots ??
+          data.availableSlots ??
+          data.slots ??
+          [])
+      : [];
+
+  if (!Array.isArray(slots)) return [];
+
+  return slots.flatMap((slot): string[] => {
+    if (typeof slot === "string") return slot.trim() ? [slot] : [];
+    if (!isRecord(slot)) return [];
+    if (
+      slot.available === false ||
+      slot.is_available === false ||
+      slot.isAvailable === false
+    ) {
+      return [];
+    }
+
+    const value =
+      slot.time_slot ??
+      slot.timeSlot ??
+      slot.slot ??
+      slot.time ??
+      slot.start_time ??
+      slot.startTime;
+    return typeof value === "string" && value.trim() ? [value] : [];
+  });
+};
 
 interface Props {
   onClose: () => void;
   onSuccess?: () => void;
   onOpenRegisterPatient?: () => void;
+  initialData?: AppointmentFormData | null;
+}
+
+export interface AppointmentFormData {
+  id: number;
+  patientId?: number | string;
+  patient_id?: number | string;
+  doctorId?: number | string;
+  doctor_id?: number | string;
+  departmentId?: number | string;
+  department_id?: number | string;
+  appointmentDate?: string;
+  appointment_date?: string;
+  timeSlot?: string;
+  time_slot?: string;
+  appointmentType?: string;
+  appointment_type?: string;
+  consultationFee?: number | string;
+  consultation_fee?: number | string;
+  notes?: string;
+  symptoms?: string | null;
+  patientName?: string;
+  patientMrn?: string;
+  phone?: string;
+  gender?: string;
+  age?: number | string;
 }
 
 export default function BookAppointmentModal({
   onClose,
   onSuccess,
   onOpenRegisterPatient,
+  initialData,
 }: Props) {
   const [patientTab, setPatientTab] = useState<"existing" | "new">("existing");
 
@@ -79,11 +135,14 @@ export default function BookAppointmentModal({
   const [emergencyPhone, setEmergencyPhone] = useState("");
 
   const [doctorId, setDoctorId] = useState("1");
-  const departmentId = "1";
+  const [departmentId, setDepartmentId] = useState("1");
   const [apptType, setApptType] = useState("consultation");
   const [date, setDate] = useState("2026-09-27");
   const [fee, setFee] = useState("500");
-  const [timeSlot, setTimeSlot] = useState("09:30 AM");
+  const [timeSlot, setTimeSlot] = useState("");
+  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotsError, setSlotsError] = useState<string | null>(null);
   const [notes, setNotes] = useState(
     "Patient presents with intermittent chest discomfort and mild shortness of breath over the past 3 days.",
   );
@@ -94,6 +153,110 @@ export default function BookAppointmentModal({
   // API Call States
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialData) return;
+
+    const appointmentDate =
+      initialData.appointmentDate || initialData.appointment_date || "";
+    const parsedDate = new Date(appointmentDate);
+    const dateValue = /^\d{4}-\d{2}-\d{2}/.test(appointmentDate)
+      ? appointmentDate.slice(0, 10)
+      : Number.isNaN(parsedDate.getTime())
+        ? ""
+        : `${parsedDate.getFullYear()}-${String(parsedDate.getMonth() + 1).padStart(2, "0")}-${String(parsedDate.getDate()).padStart(2, "0")}`;
+    const type = (
+      initialData.appointmentType ||
+      initialData.appointment_type ||
+      "consultation"
+    )
+      .toLowerCase()
+      .replace(/[-\s]/g, "");
+
+    setSelectedPatientId(
+      initialData.patientId ?? initialData.patient_id ?? "",
+    );
+    setPatientName(initialData.patientName || "");
+    setMrn(initialData.patientMrn || "");
+    setPhone(initialData.phone || "");
+    setGender(initialData.gender || "Female");
+    setAge(String(initialData.age || ""));
+    setDoctorId(
+      String(initialData.doctorId || initialData.doctor_id || "1"),
+    );
+    setDepartmentId(
+      String(initialData.departmentId || initialData.department_id || "1"),
+    );
+    setApptType(
+      apptTypes.some((appointmentType) => appointmentType.id === type)
+        ? type
+        : "consultation",
+    );
+    setDate(dateValue);
+    setTimeSlot(initialData.timeSlot || initialData.time_slot || "09:30 AM");
+    setFee(
+      String(
+        initialData.consultationFee ??
+          initialData.consultation_fee ??
+          "500",
+      ),
+    );
+    setNotes(initialData.notes || initialData.symptoms || "");
+  }, [initialData]);
+
+  useEffect(() => {
+    if (!date || !doctorId) {
+      setAvailableSlots([]);
+      setTimeSlot("");
+      return;
+    }
+
+    let cancelled = false;
+    const fetchAvailableSlots = async () => {
+      setSlotsLoading(true);
+      setSlotsError(null);
+      try {
+        const params = new URLSearchParams({
+          doctor_id: doctorId,
+          date,
+        });
+        const response = await apiFetch(
+          `${API_ENDPOINTS.hospitalAppointmentAvailableSlots}?${params.toString()}`,
+          { method: "GET" },
+        );
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch available time slots (HTTP ${response.status}).`,
+          );
+        }
+
+        const payload = await response.json();
+        const slots = parseAvailableSlots(payload);
+        if (cancelled) return;
+
+        setAvailableSlots(slots);
+        setTimeSlot((currentSlot) =>
+          slots.includes(currentSlot) ? currentSlot : (slots[0] ?? ""),
+        );
+      } catch (err) {
+        if (cancelled) return;
+        setAvailableSlots([]);
+        setTimeSlot(initialData?.timeSlot || initialData?.time_slot || "");
+        setSlotsError(
+          err instanceof Error
+            ? err.message
+            : "Failed to fetch available time slots.",
+        );
+      } finally {
+        if (!cancelled) setSlotsLoading(false);
+      }
+    };
+
+    fetchAvailableSlots();
+    return () => {
+      cancelled = true;
+    };
+  }, [date, doctorId, initialData]);
 
   // Helper function to calculate age from DOB
   const calculateAge = (dobString?: string): string => {
@@ -194,15 +357,25 @@ export default function BookAppointmentModal({
     };
 
     try {
-      const endpoint =
-        patientTab === "new"
+      const isEditing = Boolean(initialData);
+      const endpoint = isEditing
+        ? API_ENDPOINTS.hospitalAppointmentById.replace(
+            "{id}",
+            String(initialData?.id),
+          )
+        : patientTab === "new"
           ? API_ENDPOINTS.hospitalPatients
           : API_ENDPOINTS.hospitalAppointments;
 
-      await apiFetch(endpoint, {
-        method: "POST",
+      const response = await apiFetch(endpoint, {
+        method: isEditing ? "PATCH" : "POST",
         body: JSON.stringify(payload),
       });
+      if (!response.ok) {
+        throw new Error(
+          `Failed to ${isEditing ? "update" : patientTab === "new" ? "register" : "book"} appointment (HTTP ${response.status}).`,
+        );
+      }
 
       if (onSuccess) onSuccess();
       onClose();
@@ -249,12 +422,16 @@ export default function BookAppointmentModal({
             </div>
             <div>
               <h2 className="text-[16px] font-bold text-[#1a2632]">
-                {patientTab === "new"
+                {initialData
+                  ? "Edit Appointment"
+                  : patientTab === "new"
                   ? "Register New Patient"
                   : "Book New Appointment"}
               </h2>
               <p className="text-[12px] text-[#8b9bae] mt-0.5">
-                {patientTab === "new"
+                {initialData
+                  ? "Update the appointment details below."
+                  : patientTab === "new"
                   ? "Enter personal, contact, and identity details to register a new patient."
                   : "Fill in patient and scheduling details for outpatient or surgery appointment"}{" "}
                 [cite: 3]
@@ -288,31 +465,33 @@ export default function BookAppointmentModal({
           <div className="border border-[#e8edf2] rounded-[14px] p-5">
             <div className="flex items-center justify-between mb-4">
               <SectionHead n="1" title="Patient Information" />
-              <div className="flex bg-[#f0f4f5] rounded-lg p-0.5 text-[11.5px] font-semibold">
-                {(["existing", "new"] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => {
-                      setPatientTab(t);
-                      if (t === "new" && onOpenRegisterPatient) {
-                        onOpenRegisterPatient();
-                      }
-                    }}
-                    className={`px-3.5 py-1.5 rounded-md transition-all capitalize cursor-pointer ${
-                      patientTab === t
-                        ? "bg-white text-[#1a2632] shadow-sm"
-                        : "text-[#8b9bae] hover:text-[#5a6a76]"
-                    }`}
-                  >
-                    {t === "existing" ? "Existing Patient" : "New Patient"}
-                  </button>
-                ))}
-              </div>
+              {!initialData && (
+                <div className="flex bg-[#f0f4f5] rounded-lg p-0.5 text-[11.5px] font-semibold">
+                  {(["existing", "new"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setPatientTab(t);
+                        if (t === "new" && onOpenRegisterPatient) {
+                          onOpenRegisterPatient();
+                        }
+                      }}
+                      className={`px-3.5 py-1.5 rounded-md transition-all capitalize cursor-pointer ${
+                        patientTab === t
+                          ? "bg-white text-[#1a2632] shadow-sm"
+                          : "text-[#8b9bae] hover:text-[#5a6a76]"
+                      }`}
+                    >
+                      {t === "existing" ? "Existing Patient" : "New Patient"}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Existing Patient Search Box & Suggestions */}
-            {patientTab === "existing" && (
+            {!initialData && patientTab === "existing" && (
               <div className="mb-4 p-3.5 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl relative">
                 <label className="block text-[11px] font-bold text-[#5a6a76] uppercase tracking-wider mb-1.5">
                   Search Patient (Name or Phone Number)
@@ -676,29 +855,40 @@ export default function BookAppointmentModal({
                 Available Time Slots{" "}
                 <span className="text-[#8b9bae] font-normal">({date})</span>
               </p>
-              <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                6 Slots Available
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                {slotsLoading && <Loader2 size={12} className="animate-spin" />}
+                {slotsLoading
+                  ? "Loading slots..."
+                  : `${availableSlots.length} Slots Available`}
               </span>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              {timeSlots.map((slot) => {
+              {availableSlots.map((slot) => {
                 const active = timeSlot === slot;
                 return (
                   <button
                     key={slot}
                     type="button"
                     onClick={() => setTimeSlot(slot)}
+                    disabled={slotsLoading}
                     className={`px-4 py-2 rounded-[9px] text-[12.5px] font-semibold border transition-all cursor-pointer ${
                       active
                         ? "bg-[#3a9898] text-white border-[#3a9898] shadow-sm"
                         : "bg-white text-[#5a6a76] border-[#e2e8ed] hover:border-[#3a9898] hover:text-[#3a9898]"
-                    }`}
+                    } disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
                     {slot}
                   </button>
                 );
               })}
             </div>
+            {slotsError ? (
+              <p className="mt-3 text-xs text-rose-600">{slotsError}</p>
+            ) : !slotsLoading && availableSlots.length === 0 ? (
+              <p className="mt-3 text-xs text-[#8b9bae]">
+                No available time slots for this doctor and date.
+              </p>
+            ) : null}
           </div>
 
           {/* Section 4 — Chief Complaint */}
@@ -749,7 +939,9 @@ export default function BookAppointmentModal({
               ) : (
                 <>
                   <CheckCircle2 size={15} />
-                  {patientTab === "new"
+                  {initialData
+                    ? "Save Changes"
+                    : patientTab === "new"
                     ? "Confirm & Register Patient"
                     : "Confirm & Book Appointment"}
                 </>

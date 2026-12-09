@@ -1,25 +1,23 @@
-import { useState } from "react";
-import { Receipt, CreditCard, FileCheck2, CheckCircle2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Receipt, CreditCard, FileCheck2 } from "lucide-react";
+import type { BillingSettings } from "../settingsApi";
+import SaveStatus, { useSettingsSave } from "../SaveStatus";
 
-export default function BillingPrescriptionTab() {
-  const [billing, setBilling] = useState({
-    invoicePrefix: "INV-2026-",
-    nextInvoiceNo: "10045",
-    prescriptionPrefix: "RX-2026-",
-    nextPrescriptionNo: "8801",
-    showDoctorRegNo: true,
-    showClinicLogoOnRx: true,
-    rxFooterNote:
-      "Get well soon! Contact hospital emergency for urgent issues.",
-    paymentModes: {
-      cash: true,
-      upi: true,
-      card: true,
-      insurance: false,
-    },
-  });
+export default function BillingPrescriptionTab({
+  initial,
+  onSaved,
+}: {
+  initial: BillingSettings;
+  onSaved: (data: BillingSettings) => void;
+}) {
+  const [billing, setBilling] = useState<BillingSettings>(initial);
+  const { state, save } = useSettingsSave<BillingSettings>(
+    "billing",
+    "Billing & Print templates saved!",
+    onSaved,
+  );
 
-  const [saved, setSaved] = useState(false);
+  useEffect(() => setBilling(initial), [initial]);
 
   const inputCls =
     "w-full bg-[#f8fafb] border border-[#e2e8ed] rounded-[10px] px-3.5 py-2.5 text-xs text-[#1a2632] focus:outline-none focus:border-[#3a9898] focus:ring-1 focus:ring-[#3a9898]/20 transition-all";
@@ -55,6 +53,10 @@ export default function BillingPrescriptionTab() {
                 setBilling({ ...billing, nextInvoiceNo: e.target.value })
               }
             />
+            <p className="text-[10.5px] text-[#8b9bae] mt-1">
+              Next bill: {billing.invoicePrefix}
+              {String(parseInt(billing.nextInvoiceNo, 10) || 1).padStart(4, "0")}
+            </p>
           </div>
           <div>
             <label className={labelCls}>Prescription Serial Prefix</label>
@@ -94,7 +96,8 @@ export default function BillingPrescriptionTab() {
             { id: "card", label: "Credit/Debit Card" },
             { id: "insurance", label: "Insurance / TPA Claim" },
           ].map((mode) => {
-            const isChecked = (billing.paymentModes as any)[mode.id];
+            const isChecked =
+              billing.paymentModes[mode.id as keyof BillingSettings["paymentModes"]];
             return (
               <label
                 key={mode.id}
@@ -122,6 +125,45 @@ export default function BillingPrescriptionTab() {
               </label>
             );
           })}
+        </div>
+      </div>
+
+      {/* Consultation Bill (Invoice) */}
+      <div className="border border-[#e8edf2] rounded-xl p-5 space-y-4">
+        <h3 className="text-xs font-bold text-[#8b9bae] uppercase tracking-wider flex items-center gap-1.5">
+          <Receipt size={14} className="text-[#3a9898]" /> Consultation Bill
+          Print & Tax
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className={labelCls}>GST on Medicines (%)</label>
+            <input
+              type="number"
+              min={0}
+              max={28}
+              step="0.01"
+              className={inputCls}
+              value={billing.medicineTaxPercent}
+              onChange={(e) =>
+                setBilling({ ...billing, medicineTaxPercent: e.target.value })
+              }
+            />
+            <p className="text-[10.5px] text-[#8b9bae] mt-1">
+              0 = no tax added on bills. Consultation fees are not taxed.
+            </p>
+          </div>
+          <div className="md:col-span-2">
+            <label className={labelCls}>Invoice Footer Note</label>
+            <textarea
+              rows={2}
+              className={`${inputCls} resize-none`}
+              placeholder="e.g. Medicines once dispensed will not be taken back."
+              value={billing.invoiceFooterNote}
+              onChange={(e) =>
+                setBilling({ ...billing, invoiceFooterNote: e.target.value })
+              }
+            />
+          </div>
         </div>
       </div>
 
@@ -168,24 +210,13 @@ export default function BillingPrescriptionTab() {
       </div>
 
       {/* Save Action */}
-      <div className="flex items-center justify-between pt-2">
-        {saved ? (
-          <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
-            <CheckCircle2 size={16} /> Billing & Print templates saved!
-          </span>
-        ) : (
-          <span />
-        )}
-        <button
-          onClick={() => {
-            setSaved(true);
-            setTimeout(() => setSaved(false), 3000);
-          }}
-          className="px-6 py-2.5 bg-[#3a9898] hover:bg-[#2b6e6e] text-white text-xs font-bold rounded-xl transition-all shadow-sm"
-        >
-          Save Billing Config
-        </button>
-      </div>
+      <SaveStatus
+        state={state}
+        label="Save Billing Config"
+        onSave={() =>
+          save({ ...billing, medicineTaxPercent: Number(billing.medicineTaxPercent) || 0 })
+        }
+      />
     </div>
   );
 }

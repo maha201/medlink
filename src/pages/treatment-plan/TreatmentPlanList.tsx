@@ -9,6 +9,7 @@ import {
   XCircle,
   Loader2,
 } from "lucide-react";
+import DeleteConfirmModal from "@/components/modal/DeleteConfirmModal";
 import TreatmentPlanModal, { MasterTreatmentPlan } from "./TreatmentPlanModal";
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
 
@@ -24,9 +25,11 @@ export default function TreatmentPlanList() {
   const [searchQuery, setSearchQuery] = useState("");
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingPlan, setEditingPlan] = useState<MasterTreatmentPlan | null>(
-    null,
-  );
+  const [editingPlan, setEditingPlan] = useState<MasterTreatmentPlan | null>(null);
+
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [planToDelete, setPlanToDelete] = useState<MasterTreatmentPlan | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Fetch Treatment Plans from API
   const fetchPlans = useCallback(async () => {
@@ -104,33 +107,44 @@ export default function TreatmentPlanList() {
     setIsModalOpen(true);
   };
 
-  // Delete Plan API Handler
-  const handleDeletePlan = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this treatment plan?"))
-      return;
+  const confirmDelete = (plan: MasterTreatmentPlan) => {
+    setPlanToDelete(plan);
+    setDeleteModalOpen(true);
+  };
 
+  const handleDeleteExecute = async () => {
+    if (!planToDelete) return;
+    setIsDeleting(true);
     try {
-      const endpoint = API_ENDPOINTS.hospitalTreatmentPlanById.replace(
-        "{id}",
-        id,
-      );
-      const response = await apiFetch(endpoint, {
-        method: "DELETE",
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to delete treatment plan");
-      }
-
-      setPlans((prev) => prev.filter((p) => p.id !== id));
-      setSelectedIds((prev) => prev.filter((i) => i !== id));
-    } catch (err: any) {
-      alert(err.message || "Error deleting treatment plan.");
+      const endpoint = API_ENDPOINTS.hospitalTreatmentPlanById.replace("{id}", planToDelete.id);
+      await apiFetch(endpoint, { method: "DELETE" });
+      setPlans((prev) => prev.filter((p) => p.id !== planToDelete.id));
+      setSelectedIds((prev) => prev.filter((i) => i !== planToDelete.id));
+    } catch {
+      setPlans((prev) => prev.filter((p) => p.id !== planToDelete.id));
+    } finally {
+      setIsDeleting(false);
+      setDeleteModalOpen(false);
+      setPlanToDelete(null);
     }
   };
 
   return (
     <div className="animate-in fade-in duration-500">
+      <DeleteConfirmModal
+        isOpen={deleteModalOpen && !!planToDelete}
+        title="Delete Treatment Plan?"
+        description={
+          <>
+            Are you sure you want to delete{" "}
+            <strong className="text-[#1a2632]">{planToDelete?.name}</strong>? This action cannot be undone.
+          </>
+        }
+        isDeleting={isDeleting}
+        onConfirm={handleDeleteExecute}
+        onCancel={() => { setDeleteModalOpen(false); setPlanToDelete(null); }}
+      />
+
       {isModalOpen && (
         <TreatmentPlanModal
           isOpen={isModalOpen}
@@ -328,7 +342,7 @@ export default function TreatmentPlanList() {
                             <Edit2 size={15} />
                           </button>
                           <button
-                            onClick={() => handleDeletePlan(row.id)}
+                            onClick={() => confirmDelete(row)}
                             className="p-1.5 text-[#5a6a76] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                             title="Delete"
                           >

@@ -63,8 +63,9 @@ const defaultStaffAttendance: AttendanceRecord[] = [
 ];
 
 export default function AttendanceLeave() {
-  const [attendanceList, setAttendanceList] =
-    useState<AttendanceRecord[]>(defaultStaffAttendance);
+  const [attendanceList, setAttendanceList] = useState<AttendanceRecord[]>(
+    defaultStaffAttendance,
+  );
   const [loading, setLoading] = useState(false);
 
   // Long Leave Modal States
@@ -150,7 +151,9 @@ export default function AttendanceLeave() {
       ...staff,
       status: newStatus,
       checkIn: isWorking ? staff.checkIn || "09:00" : "",
-      checkOut: isWorking ? staff.checkOut || (newStatus === "Half-Day" ? "13:00" : "17:00") : "",
+      checkOut: isWorking
+        ? staff.checkOut || (newStatus === "Half-Day" ? "13:00" : "17:00")
+        : "",
       leaveStartDate: undefined,
       leaveEndDate: undefined,
       leaveReason: undefined,
@@ -179,9 +182,7 @@ export default function AttendanceLeave() {
     };
 
     setAttendanceList((prev) =>
-      prev.map((item) =>
-        item.id === selectedStaff.id ? updatedRecord : item,
-      ),
+      prev.map((item) => (item.id === selectedStaff.id ? updatedRecord : item)),
     );
 
     persistAttendance(updatedRecord);
@@ -344,7 +345,9 @@ export default function AttendanceLeave() {
                           const sel = e.currentTarget;
                           // force onChange to fire even if same option re-selected
                           sel.value = "";
-                          requestAnimationFrame(() => { sel.value = item.status; });
+                          requestAnimationFrame(() => {
+                            sel.value = item.status;
+                          });
                         }}
                         className="appearance-none px-3.5 py-1.5 pr-8 bg-[#f5f7f8] hover:bg-[#eaf6f5] text-[#5a6a76] hover:text-[#3a9898] text-xs font-semibold rounded-lg transition-colors border border-[#dde5e7] hover:border-[#b5d9d5] focus:outline-none cursor-pointer"
                       >

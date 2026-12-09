@@ -10,10 +10,19 @@ import {
   Edit,
   Trash2,
   TrendingUp,
+  X,
+  Phone,
+  User,
+  Calendar,
+  ShieldCheck,
+  MapPin,
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
-import BookAppointmentModal from "./BookAppointmentModal";
+import BookAppointmentModal, {
+  type AppointmentFormData,
+} from "./BookAppointmentModal";
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
+import DeleteConfirmModal from "@/components/modal/DeleteConfirmModal";
 import {
   XAxis,
   YAxis,
@@ -42,6 +51,9 @@ export interface AppointmentItem {
   location?: string;
   phone?: string;
   photoUrl?: string | null;
+  patientId?: number;
+  consultationFee?: number | string;
+  notes?: string;
   [key: string]: any;
 }
 
@@ -73,7 +85,11 @@ const defaultTrendData = [
 
 export default function AppointmentsPage() {
   const [showModal, setShowModal] = useState<boolean>(false);
+  const [appointmentToEdit, setAppointmentToEdit] =
+    useState<AppointmentFormData | null>(null);
   const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
+  const [viewAppointment, setViewAppointment] =
+    useState<AppointmentItem | null>(null);
   const [kpiData, setKpiData] = useState<AppointmentKpiData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +98,9 @@ export default function AppointmentsPage() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalEntries, setTotalEntries] = useState<number>(0);
+  const [appointmentToDelete, setAppointmentToDelete] =
+    useState<AppointmentItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchKpiData = useCallback(async () => {
     try {
@@ -147,13 +166,37 @@ export default function AppointmentsPage() {
 
   const handleAppointmentCreated = () => {
     setShowModal(false);
+    setAppointmentToEdit(null);
     fetchAppointments();
     fetchKpiData();
   };
 
-  const handleDelete = (id: number) => {
-    if (window.confirm("Are you sure you want to delete this appointment?")) {
-      setAppointments((prev) => prev.filter((item) => item.id !== id));
+  const handleDelete = async () => {
+    if (!appointmentToDelete) return;
+    setIsDeleting(true);
+    setError(null);
+    try {
+      const response = await apiFetch(
+        API_ENDPOINTS.hospitalAppointmentById.replace(
+          "{id}",
+          String(appointmentToDelete.id),
+        ),
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        throw new Error(
+          `Failed to delete appointment (HTTP ${response.status}).`,
+        );
+      }
+
+      setAppointmentToDelete(null);
+      fetchAppointments();
+      fetchKpiData();
+    } catch (err: any) {
+      setError(err?.message || "Failed to delete appointment.");
+      setAppointmentToDelete(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -167,9 +210,150 @@ export default function AppointmentsPage() {
     <div className="space-y-6 animate-in fade-in duration-500 font-sans">
       {showModal && (
         <BookAppointmentModal
-          onClose={() => setShowModal(false)}
+          initialData={appointmentToEdit}
+          onClose={() => {
+            setShowModal(false);
+            setAppointmentToEdit(null);
+          }}
           onSuccess={handleAppointmentCreated}
         />
+      )}
+
+      {appointmentToDelete && (
+        <DeleteConfirmModal
+          isOpen={!!appointmentToDelete}
+          title="Delete Appointment?"
+          description={
+            <>
+              Are you sure you want to delete the appointment for{" "}
+              <strong className="text-[#1a2632]">
+                {appointmentToDelete.patientName}
+              </strong>
+              ? This action cannot be undone.
+            </>
+          }
+          isDeleting={isDeleting}
+          onConfirm={handleDelete}
+          onCancel={() => setAppointmentToDelete(null)}
+        />
+      )}
+
+      {viewAppointment && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-xs">
+          <div className="w-full max-w-[420px] bg-white h-full shadow-2xl flex flex-col border-l border-[#dde5e7] animate-in slide-in-from-right duration-300">
+            <div className="p-6 border-b border-[#f0f4f5] flex items-center justify-between bg-[#f8fafb]">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-[#3a9898] text-white flex items-center justify-center font-bold text-lg overflow-hidden shrink-0">
+                  {viewAppointment.photoUrl ? (
+                    <img
+                      src={viewAppointment.photoUrl}
+                      alt={viewAppointment.patientName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    viewAppointment.patientName?.charAt(0).toUpperCase() || "P"
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#1a2632]">
+                    {viewAppointment.patientName || "Patient"}
+                  </h3>
+                  <p className="text-xs text-[#3a9898] font-semibold">
+                    {viewAppointment.patientMrn || `Appointment #${viewAppointment.id}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewAppointment(null)}
+                className="w-8 h-8 rounded-lg hover:bg-white flex items-center justify-center text-[#8b9bae] border border-transparent hover:border-[#dde5e7] cursor-pointer"
+                aria-label="Close appointment details"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#f8fafb] border border-[#e8edf2]">
+                <span className="text-xs font-semibold text-[#5a6a76]">
+                  Appointment Status
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#eaf6f5] text-[#3a9898] border border-[#c4e4e0] capitalize">
+                  <ShieldCheck size={13} />
+                  {viewAppointment.status || "Scheduled"}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold text-[#8b9bae] uppercase tracking-wider">
+                  Patient & Appointment Information
+                </h4>
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center gap-2.5 text-[#1a2632]">
+                    <Phone size={14} className="text-[#3a9898]" />
+                    <span>{viewAppointment.phone || "N/A"}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 text-[#1a2632]">
+                    <User size={14} className="text-[#3a9898]" />
+                    <span>
+                      {viewAppointment.gender || "N/A"}
+                      {viewAppointment.age ? ` / ${viewAppointment.age} years` : ""}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 text-[#1a2632]">
+                    <MapPin size={14} className="text-[#3a9898]" />
+                    <span>
+                      {viewAppointment.doctorName || "N/A"} ·{" "}
+                      {viewAppointment.departmentName || "General"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold text-[#8b9bae] uppercase tracking-wider">
+                  Schedule & Visit Details
+                </h4>
+                <div className="space-y-2 text-xs bg-[#f8fafb] p-3.5 rounded-xl border border-[#e8edf2]">
+                  <div className="flex items-center justify-between text-[#1a2632]">
+                    <span className="flex items-center gap-1.5 text-[#5a6a76]">
+                      <Calendar size={13} className="text-[#3a9898]" />
+                      Date:
+                    </span>
+                    <span className="font-semibold">
+                      {viewAppointment.appointmentDate || "N/A"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#1a2632] pt-2 border-t border-[#e8edf2]">
+                    <span className="flex items-center gap-1.5 text-[#5a6a76]">
+                      <Clock size={13} className="text-[#3a9898]" />
+                      Time:
+                    </span>
+                    <span className="font-semibold">
+                      {viewAppointment.timeSlot || "N/A"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#1a2632] pt-2 border-t border-[#e8edf2]">
+                    <span className="text-[#5a6a76]">Type:</span>
+                    <span className="font-semibold capitalize">
+                      {viewAppointment.appointmentType || "Consultation"}
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-[#e8edf2] mt-2">
+                    <span className="text-[#5a6a76] block mb-1">
+                      Symptoms / Notes:
+                    </span>
+                    <p className="text-[#1a2632] bg-white p-2 rounded border border-[#dde5e7]">
+                      {viewAppointment.symptoms ||
+                        viewAppointment.notes ||
+                        "No notes recorded."}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── TOP 4 KPI SUMMARY CARDS ── */}
@@ -428,7 +612,10 @@ export default function AppointmentsPage() {
             ))}
             <button
               type="button"
-              onClick={() => setShowModal(true)}
+              onClick={() => {
+                setAppointmentToEdit(null);
+                setShowModal(true);
+              }}
               className="flex items-center gap-2 px-5 py-2 bg-[#3a9898] hover:bg-[#2b6e6e] text-white text-xs font-bold rounded-full transition-all shadow-sm shadow-[#3a9898]/20 cursor-pointer"
             >
               <Plus size={14} strokeWidth={2.5} /> Add Appointment
@@ -578,25 +765,24 @@ export default function AppointmentsPage() {
                       <td className="py-4 px-6 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
-                            onClick={() =>
-                              alert(`View details for ID: ${row.id}`)
-                            }
+                            onClick={() => setViewAppointment(row)}
                             className="p-1.5 text-[#5a6a76] hover:text-[#3a9898] rounded-lg hover:bg-[#eaf6f5] transition-colors cursor-pointer"
                             title="View"
                           >
                             <Eye size={16} />
                           </button>
                           <button
-                            onClick={() =>
-                              alert(`Edit appointment ID: ${row.id}`)
-                            }
+                            onClick={() => {
+                              setAppointmentToEdit(row);
+                              setShowModal(true);
+                            }}
                             className="p-1.5 text-[#5a6a76] hover:text-amber-600 rounded-lg hover:bg-amber-50 transition-colors cursor-pointer"
                             title="Edit"
                           >
                             <Edit size={16} />
                           </button>
                           <button
-                            onClick={() => handleDelete(row.id)}
+                            onClick={() => setAppointmentToDelete(row)}
                             className="p-1.5 text-[#5a6a76] hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                             title="Delete"
                           >
