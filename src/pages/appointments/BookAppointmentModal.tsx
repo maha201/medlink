@@ -134,7 +134,12 @@ export default function BookAppointmentModal({
   const [emergencyRelationship, setEmergencyRelationship] = useState("Spouse");
   const [emergencyPhone, setEmergencyPhone] = useState("");
 
-  const [doctorId, setDoctorId] = useState("1");
+  const [doctorId, setDoctorId] = useState("");
+  const [doctorOptions, setDoctorOptions] = useState<
+    { id: string; name: string; specialization: string }[]
+  >([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(true);
+  const [doctorsError, setDoctorsError] = useState<string | null>(null);
   const [departmentId, setDepartmentId] = useState("1");
   const [apptType, setApptType] = useState("consultation");
   const [date, setDate] = useState("2026-09-27");
@@ -181,9 +186,7 @@ export default function BookAppointmentModal({
     setPhone(initialData.phone || "");
     setGender(initialData.gender || "Female");
     setAge(String(initialData.age || ""));
-    setDoctorId(
-      String(initialData.doctorId || initialData.doctor_id || "1"),
-    );
+    setDoctorId(String(initialData.doctorId || initialData.doctor_id || ""));
     setDepartmentId(
       String(initialData.departmentId || initialData.department_id || "1"),
     );
@@ -203,6 +206,57 @@ export default function BookAppointmentModal({
     );
     setNotes(initialData.notes || initialData.symptoms || "");
   }, [initialData]);
+
+  // Load the attending doctor(s) from the doctor-profile API
+  useEffect(() => {
+    let cancelled = false;
+    const fetchDoctors = async () => {
+      setDoctorsLoading(true);
+      setDoctorsError(null);
+      try {
+        const response = await apiFetch(API_ENDPOINTS.hospitalDoctorProfile, {
+          method: "GET",
+        });
+        if (!response.ok) {
+          throw new Error(`Failed to load doctors (HTTP ${response.status}).`);
+        }
+        const payload = await response.json();
+        // Response shape: { data: { profile: {...} | [...], schedule: [...] } }
+        const rawProfile = payload?.data?.profile ?? payload?.data;
+        const profiles: any[] = Array.isArray(rawProfile)
+          ? rawProfile
+          : rawProfile
+            ? [rawProfile]
+            : [];
+
+        const options = profiles
+          .filter((p) => p && p.id != null && p.name)
+          .map((p) => ({
+            id: String(p.id),
+            name: String(p.name),
+            specialization: String(p.specialization ?? ""),
+          }));
+
+        if (cancelled) return;
+        setDoctorOptions(options);
+        // Auto-select the first doctor unless a valid one is already chosen
+        setDoctorId((current) =>
+          options.some((o) => o.id === current) ? current : (options[0]?.id ?? ""),
+        );
+      } catch (err) {
+        if (cancelled) return;
+        setDoctorOptions([]);
+        setDoctorsError(err instanceof Error ? err.message : "Failed to load doctors.");
+      } finally {
+        if (!cancelled) setDoctorsLoading(false);
+      }
+    };
+
+    fetchDoctors();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!date || !doctorId) {
@@ -762,20 +816,26 @@ export default function BookAppointmentModal({
                   className={inputCls}
                   value={doctorId}
                   onChange={(e) => setDoctorId(e.target.value)}
+                  disabled={doctorsLoading || doctorOptions.length === 0}
                 >
-                  <option value="1">
-                    Dr. Amelia Hart (Cardiologist — Available Today)
-                  </option>
-                  <option value="2">
-                    Dr. Rizky Pratama (General — Available Today)
-                  </option>
-                  <option value="3">
-                    Dr. Sophia Liang (Pediatrics — Busy)
-                  </option>
-                  <option value="4">
-                    Dr. Daniel Obeng (Neurology — Available Today)
-                  </option>
+                  {doctorsLoading ? (
+                    <option value="">Loading doctors...</option>
+                  ) : doctorOptions.length === 0 ? (
+                    <option value="">No doctor profile found</option>
+                  ) : (
+                    doctorOptions.map((doc) => (
+                      <option key={doc.id} value={doc.id}>
+                        {/^dr\.?\s/i.test(doc.name) ? doc.name : `Dr. ${doc.name}`}
+                        {doc.specialization ? ` (${doc.specialization})` : ""}
+                      </option>
+                    ))
+                  )}
                 </select>
+                {doctorsError && (
+                  <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                    {doctorsError}
+                  </p>
+                )}
               </div>
             </div>
 
