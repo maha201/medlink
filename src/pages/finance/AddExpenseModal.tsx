@@ -2,22 +2,86 @@ import { useState, FormEvent, ChangeEvent } from "react";
 import { X, Receipt, CheckCircle2, Loader2, IndianRupee } from "lucide-react";
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
 
+export interface ExpenseFormInitial {
+  id: string;
+  expenseNo: string;
+  date: string;
+  category: string;
+  description: string;
+  vendor: string;
+  amount: number | string;
+  method: string;
+  status: string;
+}
+
 interface Props {
   onClose: () => void;
   onSuccess?: (newExpense: any) => void;
+  /** When given, the modal edits this expense (PUT) instead of creating one. */
+  initialData?: ExpenseFormInitial | null;
 }
 
-export default function AddExpenseModal({ onClose, onSuccess }: Props) {
-  const [formData, setFormData] = useState({
-    expenseNo: `EXP-2026-${Math.floor(100 + Math.random() * 900)}`,
-    date: new Date().toISOString().split("T")[0],
-    category: "Premise Rent",
-    description: "",
-    vendor: "",
-    amount: "",
-    method: "Bank Transfer",
-    status: "Disbursed",
-  });
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+export default function AddExpenseModal({
+  onClose,
+  onSuccess,
+  initialData,
+}: Props) {
+  const isEdit = Boolean(initialData?.id);
+  const [formData, setFormData] = useState(() =>
+    initialData
+      ? {
+          expenseNo: initialData.expenseNo || "",
+          date: String(initialData.date || "").slice(0, 10) || todayIso(),
+          category: initialData.category || "Premise Rent",
+          description: initialData.description || "",
+          vendor: initialData.vendor || "",
+          amount:
+            initialData.amount === null || initialData.amount === undefined
+              ? ""
+              : String(initialData.amount),
+          method: initialData.method || "Bank Transfer",
+          status: initialData.status || "Disbursed",
+        }
+      : {
+          expenseNo: `EXP-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+          date: todayIso(),
+          category: "Premise Rent",
+          description: "",
+          vendor: "",
+          amount: "",
+          method: "Bank Transfer",
+          status: "Disbursed",
+        },
+  );
+
+  const categoryOptions = [
+    { value: "Premise Rent", label: "Premise Rent" },
+    { value: "Medical Supplies", label: "Medical Supplies" },
+    { value: "Utilities", label: "Utilities (Electricity/Water)" },
+    { value: "Staff Salaries", label: "Staff Salaries" },
+    { value: "Maintenance", label: "Equipment Maintenance" },
+    { value: "Miscellaneous", label: "Miscellaneous" },
+  ];
+  const methodOptions = [
+    { value: "Bank Transfer", label: "Bank Transfer" },
+    { value: "Card", label: "Credit / Debit Card" },
+    { value: "Cash", label: "Cash" },
+    { value: "UPI", label: "UPI / Online" },
+  ];
+  const statusOptions = ["Disbursed", "Pending", "Cancelled"];
+  /** Keep a saved value that is not in the fixed list selectable on edit. */
+  const withCurrent = (
+    opts: { value: string; label: string }[],
+    current: string,
+  ) =>
+    current && !opts.some((o) => o.value === current)
+      ? [{ value: current, label: current }, ...opts]
+      : opts;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,30 +105,49 @@ export default function AddExpenseModal({ onClose, onSuccess }: Props) {
     }
 
     try {
-      const res = await apiFetch(API_ENDPOINTS.hospitalFinanceExpenses, {
-        method: "POST",
-        body: JSON.stringify({
-          ...formData,
-          amount: Number(formData.amount),
-        }),
-      });
-
-      const data = typeof res?.json === "function" ? await res.json() : res;
-
-      if (data?.success || res?.ok) {
-        if (onSuccess) {
-          onSuccess(data?.data || {
+      const res = await apiFetch(
+        isEdit
+          ? `${API_ENDPOINTS.hospitalFinanceExpenses}/${initialData!.id}`
+          : API_ENDPOINTS.hospitalFinanceExpenses,
+        {
+          method: isEdit ? "PUT" : "POST",
+          body: JSON.stringify({
             ...formData,
-            id: String(Date.now()),
             amount: Number(formData.amount),
-          });
+          }),
+        },
+      );
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok && data?.success !== false) {
+        if (onSuccess) {
+          onSuccess(
+            isEdit
+              ? {
+                  ...formData,
+                  id: initialData!.id,
+                  amount: Number(formData.amount),
+                }
+              : data?.data,
+          );
         }
         onClose();
       } else {
-        setError(data?.message || "Failed to add expense record.");
+        setError(
+          data?.message ||
+            (isEdit
+              ? "Failed to update expense record."
+              : "Failed to add expense record."),
+        );
       }
     } catch (err: any) {
-      setError(err?.message || "Failed to add expense record.");
+      setError(
+        err?.message ||
+          (isEdit
+            ? "Failed to update expense record."
+            : "Failed to add expense record."),
+      );
     } finally {
       setLoading(false);
     }
@@ -90,14 +173,16 @@ export default function AddExpenseModal({ onClose, onSuccess }: Props) {
             <div>
               <div className="flex items-center gap-2.5">
                 <h2 className="text-[16px] font-bold text-[#1a2632]">
-                  Add New Expense
+                  {isEdit ? "Edit Expense" : "Add New Expense"}
                 </h2>
                 <span className="text-[10.5px] font-bold bg-[#eaf6f5] text-[#3a9898] border border-[#c4e4e0] px-2.5 py-1 rounded-full">
                   {formData.expenseNo}
                 </span>
               </div>
               <p className="text-[12px] text-[#8b9bae] mt-0.5">
-                Record clinic operating and office expenditure details.
+                {isEdit
+                  ? "Update expenditure record details."
+                  : "Record clinic operating and office expenditure details."}
               </p>
             </div>
           </div>
@@ -127,12 +212,11 @@ export default function AddExpenseModal({ onClose, onSuccess }: Props) {
                 onChange={handleInputChange}
                 className={inputCls}
               >
-                <option value="Premise Rent">Premise Rent</option>
-                <option value="Medical Supplies">Medical Supplies</option>
-                <option value="Utilities">Utilities (Electricity/Water)</option>
-                <option value="Staff Salaries">Staff Salaries</option>
-                <option value="Maintenance">Equipment Maintenance</option>
-                <option value="Miscellaneous">Miscellaneous</option>
+                {withCurrent(categoryOptions, formData.category).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -193,10 +277,11 @@ export default function AddExpenseModal({ onClose, onSuccess }: Props) {
                 onChange={handleInputChange}
                 className={inputCls}
               >
-                <option value="Bank Transfer">Bank Transfer</option>
-                <option value="Card">Credit / Debit Card</option>
-                <option value="Cash">Cash</option>
-                <option value="UPI">UPI / Online</option>
+                {withCurrent(methodOptions, formData.method).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -208,9 +293,14 @@ export default function AddExpenseModal({ onClose, onSuccess }: Props) {
                 onChange={handleInputChange}
                 className={inputCls}
               >
-                <option value="Disbursed">Disbursed</option>
-                <option value="Pending">Pending</option>
-                <option value="Cancelled">Cancelled</option>
+                {withCurrent(
+                  statusOptions.map((v) => ({ value: v, label: v })),
+                  formData.status,
+                ).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -249,7 +339,11 @@ export default function AddExpenseModal({ onClose, onSuccess }: Props) {
             ) : (
               <CheckCircle2 size={15} />
             )}
-            {loading ? "Saving Expense..." : "Save Expense"}
+            {loading
+              ? "Saving Expense..."
+              : isEdit
+                ? "Save Changes"
+                : "Save Expense"}
           </button>
         </div>
       </form>

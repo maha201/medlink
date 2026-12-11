@@ -746,12 +746,14 @@ export default function AppointmentsPage() {
                             Completed
                           </span>
                         ) : row.status?.toLowerCase() === "ongoing" ||
+                          row.status?.toLowerCase() === "in_progress" ||
                           row.status?.toLowerCase() === "in treatment" ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#3a9898] text-white text-xs font-bold shadow-sm shadow-[#3a9898]/20 capitalize">
                             <Info size={14} strokeWidth={2.5} />
-                            Ongoing
+                            In Treatment
                           </span>
-                        ) : row.status?.toLowerCase() === "canceled" ? (
+                        ) : row.status?.toLowerCase() === "canceled" ||
+                          row.status?.toLowerCase() === "cancelled" ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-50 text-rose-600 text-xs font-bold border border-rose-200 capitalize">
                             Canceled
                           </span>

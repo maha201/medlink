@@ -19,6 +19,65 @@ const visitorTypes = [
   { id: "other", label: "Other" },
 ];
 
+const purposeOptions = [
+  "Patient Visit / General Care",
+  "Medical Consultation",
+  "Official Business / Delivery",
+  "Hospital Staff Guest",
+];
+
+/** "10:15 AM" | "10:15" | "-" -> "10:15" (value for <input type="time">) */
+function toTimeInput(value?: string): string {
+  if (!value) return "";
+  const m = value.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?$/);
+  if (!m) return "";
+  let h = Number(m[1]);
+  const meridiem = m[3]?.toUpperCase();
+  if (meridiem === "PM" && h < 12) h += 12;
+  if (meridiem === "AM" && h === 12) h = 0;
+  if (h > 23) return "";
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+
+/** "14:05" -> "02:05 PM" (stored format, same as quick check-out) */
+function toDisplayTime(value: string): string {
+  if (!value) return "";
+  const [hh, mm] = value.split(":");
+  const h = Number(hh);
+  const suffix = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, "0")}:${mm} ${suffix}`;
+}
+
+function nowTimeInput(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Resize the picked photo to a small JPEG data URL so it can be saved with the visitor. */
+function compressImage(file: File, maxSize = 320): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read the image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("Image processing not supported."));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export interface VisitorData {
   id?: string;
   name: string;
@@ -70,8 +129,8 @@ export default function AddVisitorModal({
         visitorType: initialData.visitorType || "family",
         whomToVisit: initialData.whomToVisit || "",
         purpose: initialData.purpose || "Patient Visit / General Care",
-        checkIn: initialData.checkIn || "",
-        checkOut: initialData.checkOut || "",
+        checkIn: toTimeInput(initialData.checkIn),
+        checkOut: toTimeInput(initialData.checkOut),
         remarks: initialData.remarks || "",
       });
       setVisitorType(initialData.visitorType || "family");
@@ -83,7 +142,7 @@ export default function AddVisitorModal({
         visitorType: "family",
         whomToVisit: "",
         purpose: "Patient Visit / General Care",
-        checkIn: "",
+        checkIn: nowTimeInput(),
         checkOut: "",
         remarks: "",
       });
@@ -95,9 +154,24 @@ export default function AddVisitorModal({
 
   if (!isOpen) return null;
 
-  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) setPhotoPreview(URL.createObjectURL(file));
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file (JPG / PNG).");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Photo must be 2MB or smaller.");
+      return;
+    }
+    try {
+      setPhotoPreview(await compressImage(file));
+      setError(null);
+    } catch (err: any) {
+      setError(err.message || "Could not process the photo.");
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -116,6 +190,9 @@ export default function AddVisitorModal({
       const payload = {
         ...formData,
         visitorType,
+        checkIn: toDisplayTime(formData.checkIn),
+        checkOut: toDisplayTime(formData.checkOut),
+        photo_url: photoPreview || null,
       };
 
       const response = await apiFetch(endpoint, {
@@ -333,18 +410,17 @@ export default function AddVisitorModal({
                       setFormData({ ...formData, purpose: e.target.value })
                     }
                   >
-                    <option value="Patient Visit / General Care">
-                      Patient Visit / General Care
-                    </option>
-                    <option value="Medical Consultation">
-                      Medical Consultation
-                    </option>
-                    <option value="Official Business / Delivery">
-                      Official Business / Delivery
-                    </option>
-                    <option value="Hospital Staff Guest">
-                      Hospital Staff Guest
-                    </option>
+                    {formData.purpose &&
+                      !purposeOptions.includes(formData.purpose) && (
+                        <option value={formData.purpose}>
+                          {formData.purpose}
+                        </option>
+                      )}
+                    {purposeOptions.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -368,9 +444,8 @@ export default function AddVisitorModal({
                   <label className={labelCls}>Check-In Time{reqStar}</label>
                   <input
                     required
-                    type="text"
+                    type="time"
                     className={inputCls}
-                    placeholder="e.g. 10:15 AM"
                     value={formData.checkIn}
                     onChange={(e) =>
                       setFormData({ ...formData, checkIn: e.target.value })
@@ -383,9 +458,8 @@ export default function AddVisitorModal({
                   </label>
                   <input
                     required
-                    type="text"
+                    type="time"
                     className={inputCls}
-                    placeholder="e.g. 12:15 PM"
                     value={formData.checkOut}
                     onChange={(e) =>
                       setFormData({ ...formData, checkOut: e.target.value })

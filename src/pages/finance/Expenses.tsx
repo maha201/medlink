@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Receipt,
   Eye,
@@ -6,7 +6,6 @@ import {
   Trash2,
   X,
   CheckCircle2,
-  Loader2,
   IndianRupee,
   RefreshCw,
 } from "lucide-react";
@@ -34,7 +33,6 @@ export default function Expenses() {
   const [viewExpense, setViewExpense] = useState<ExpenseItem | null>(null);
   const [editExpense, setEditExpense] = useState<ExpenseItem | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [updating, setUpdating] = useState(false);
 
   const fetchExpenses = useCallback(async () => {
     setLoading(true);
@@ -68,35 +66,6 @@ export default function Expenses() {
     fetchExpenses();
   };
 
-  // Edit Save
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editExpense) return;
-    setUpdating(true);
-
-    try {
-      await apiFetch(
-        `${API_ENDPOINTS.hospitalFinanceExpenses}/${editExpense.id}`,
-        {
-          method: "PUT",
-          body: JSON.stringify(editExpense),
-        },
-      );
-
-      setExpenses((prev) =>
-        prev.map((item) => (item.id === editExpense.id ? editExpense : item)),
-      );
-      if (viewExpense && viewExpense.id === editExpense.id) {
-        setViewExpense(editExpense);
-      }
-      setEditExpense(null);
-    } catch (err) {
-      console.error("Failed to update expense:", err);
-    } finally {
-      setUpdating(false);
-    }
-  };
-
   // Delete Confirm
   const handleDeleteConfirm = async () => {
     if (!deleteId) return;
@@ -115,10 +84,6 @@ export default function Expenses() {
       setDeleteId(null);
     }
   };
-
-  const inputCls =
-    "w-full bg-[#f8fafb] border border-[#e2e8ed] rounded-[9px] px-3.5 py-2.5 text-[13px] text-[#1a2632] focus:outline-none focus:border-[#3a9898] focus:ring-1 focus:ring-[#3a9898]/20 transition-all placeholder:text-[#b0bec8]";
-  const labelCls = "block text-[11.5px] font-semibold text-[#5a6a76] mb-1.5";
 
   return (
     <div className="space-y-4 animate-in fade-in duration-300">
@@ -211,138 +176,23 @@ export default function Expenses() {
         </div>
       )}
 
-      {/* ── 3. Edit Expense Modal ── */}
+      {/* ── 3. Edit Expense Modal (same fields as Add) ── */}
       {editExpense && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 animate-in fade-in">
-          <form
-            onSubmit={handleSaveEdit}
-            className="bg-white w-full max-w-[650px] rounded-[20px] shadow-2xl flex flex-col border border-[#e2e8ed] overflow-hidden"
-          >
-            <div className="px-7 py-5 flex items-center justify-between border-b border-[#f0f4f5]">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-[#eaf6f5] flex items-center justify-center text-[#3a9898]">
-                  <Edit size={16} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[#1a2632]">
-                    Edit Expense ({editExpense.expenseNo})
-                  </h3>
-                  <p className="text-[11px] text-[#8b9bae]">
-                    Update expenditure records
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditExpense(null)}
-                className="w-8 h-8 rounded-lg hover:bg-[#f0f4f5] flex items-center justify-center text-[#8b9bae]"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={labelCls}>Category</label>
-                  <select
-                    value={editExpense.category}
-                    onChange={(e) =>
-                      setEditExpense({
-                        ...editExpense,
-                        category: e.target.value,
-                      })
-                    }
-                    className={inputCls}
-                  >
-                    <option value="Premise Rent">Premise Rent</option>
-                    <option value="Medical Supplies">Medical Supplies</option>
-                    <option value="Utilities">Utilities</option>
-                    <option value="Staff Salaries">Staff Salaries</option>
-                    <option value="Maintenance">Maintenance</option>
-                    <option value="Miscellaneous">Miscellaneous</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={labelCls}>Date</label>
-                  <input
-                    type="date"
-                    value={editExpense.date}
-                    onChange={(e) =>
-                      setEditExpense({ ...editExpense, date: e.target.value })
-                    }
-                    className={inputCls}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={labelCls}>Vendor / Payee</label>
-                  <input
-                    type="text"
-                    value={editExpense.vendor}
-                    onChange={(e) =>
-                      setEditExpense({ ...editExpense, vendor: e.target.value })
-                    }
-                    className={inputCls}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Amount (₹)</label>
-                  <input
-                    type="number"
-                    value={editExpense.amount}
-                    onChange={(e) =>
-                      setEditExpense({
-                        ...editExpense,
-                        amount: Number(e.target.value),
-                      })
-                    }
-                    className={inputCls}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className={labelCls}>Description</label>
-                <textarea
-                  rows={3}
-                  value={editExpense.description}
-                  onChange={(e) =>
-                    setEditExpense({
-                      ...editExpense,
-                      description: e.target.value,
-                    })
-                  }
-                  className="w-full bg-[#f8fafb] border border-[#e2e8ed] rounded-[9px] px-3.5 py-2.5 text-[13px] text-[#1a2632] focus:outline-none focus:border-[#3a9898] resize-none"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="px-6 py-4 border-t border-[#f0f4f5] flex justify-end gap-2 bg-[#f8fafb]">
-              <button
-                type="button"
-                onClick={() => setEditExpense(null)}
-                className="px-4 py-2 text-xs font-semibold text-[#8b9bae]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={updating}
-                className="px-5 py-2 bg-[#3a9898] hover:bg-[#2b6e6e] text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer"
-              >
-                {updating && <Loader2 size={13} className="animate-spin" />}
-                Save Changes
-              </button>
-            </div>
-          </form>
-        </div>
+        <AddExpenseModal
+          initialData={editExpense}
+          onClose={() => setEditExpense(null)}
+          onSuccess={(updated: ExpenseItem) => {
+            setExpenses((prev) =>
+              prev.map((item) =>
+                item.id === updated.id ? { ...item, ...updated } : item,
+              ),
+            );
+            if (viewExpense && viewExpense.id === updated.id) {
+              setViewExpense({ ...viewExpense, ...updated });
+            }
+            fetchExpenses();
+          }}
+        />
       )}
 
       {/* ── 4. Global Delete Confirmation Modal ── */}

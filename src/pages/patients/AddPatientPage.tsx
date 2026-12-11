@@ -116,17 +116,24 @@ export default function RegisterPatientModal({
           initialData.name?.split(" ").slice(1).join(" ") ||
           "",
         dob: initialData.dateOfBirth || initialData.dob || "",
-        gender: initialData.gender || "Female",
+        // Backend stores gender lowercase ("female"); the select options are capitalised.
+        gender: initialData.gender
+          ? String(initialData.gender).charAt(0).toUpperCase() +
+            String(initialData.gender).slice(1).toLowerCase()
+          : "Female",
         bloodGroup: initialData.bloodGroup || "O+",
         maritalStatus: initialData.maritalStatus || "Single",
         phone: initialData.phone || "",
         email: initialData.email || "",
         nationalId: initialData.nationalId || "",
-        streetAddress: initialData.streetAddress || "",
+        // API field names: address / relationship / emergencyContactPhone
+        streetAddress: initialData.address || initialData.streetAddress || "",
         cityPostalCode: initialData.cityPostalCode || "",
         emergencyContactName: initialData.emergencyContactName || "",
-        emergencyRelationship: initialData.emergencyRelationship || "Spouse",
-        emergencyPhone: initialData.emergencyPhone || "",
+        emergencyRelationship:
+          initialData.relationship || initialData.emergencyRelationship || "Spouse",
+        emergencyPhone:
+          initialData.emergencyContactPhone || initialData.emergencyPhone || "",
         attendingDoctor:
           initialData.attendingDoctor || "Dr. Rizky Pratama — General Medicine",
         reasonForVisit: initialData.reasonForVisit || "Tooth Sensitivity",
@@ -181,6 +188,11 @@ export default function RegisterPatientModal({
     const payload = {
       ...restFormData,
       dateOfBirth: dob,
+      // Field names the backend saves
+      address: restFormData.streetAddress,
+      relationship: restFormData.emergencyRelationship,
+      emergencyContactPhone: restFormData.emergencyPhone,
+      photoUrl: photoPreview,
       intakeType: intake,
       allergies,
       photo: photoPreview,
@@ -196,10 +208,21 @@ export default function RegisterPatientModal({
 
       const method = isEditing ? "PUT" : "POST";
 
-      await apiFetch(endpoint, {
+      const response = await apiFetch(endpoint, {
         method,
         body: JSON.stringify(payload),
       });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.success === false) {
+        const fieldError = result?.errors
+          ? (Object.values(result.errors)[0] as string[] | undefined)?.[0]
+          : undefined;
+        throw new Error(
+          fieldError ||
+            result?.message ||
+            (isEditing ? "Patient update failed." : "Patient registration failed."),
+        );
+      }
 
       if (onSuccess) onSuccess();
       onClose();

@@ -600,7 +600,7 @@ export default function AppLayout() {
               POS VERSION SWITCHER
           ================================================== */}
 
-          <div className="bg-[#f0f4f5] rounded-xl p-2.5 mb-3 border border-[#dde5e7] flex items-center justify-between">
+          {/* <div className="bg-[#f0f4f5] rounded-xl p-2.5 mb-3 border border-[#dde5e7] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Store size={15} className="text-[#3a9898]" />
 
@@ -641,7 +641,7 @@ export default function AppLayout() {
                 `}
               />
             </button>
-          </div>
+          </div> */}
 
           {/* ==================================================
               UPGRADE CARD

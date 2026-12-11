@@ -74,7 +74,9 @@ export default function PatientConsultationView({
 
   // Prescription Builder States
   const [medSearch, setMedSearch] = useState("");
-  const [selectedMed, setSelectedMed] = useState<InventoryMedicine | null>(null);
+  const [selectedMed, setSelectedMed] = useState<InventoryMedicine | null>(
+    null,
+  );
   const [medSuggestions, setMedSuggestions] = useState<InventoryMedicine[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [dosage, setDosage] = useState("");
@@ -114,7 +116,9 @@ export default function PatientConsultationView({
   }, [medSearch, selectedMed]);
 
   const qtyNumber = parseFloat(dispenseQty);
-  const selectedUnitPrice = selectedMed ? Number(selectedMed.sellingPrice) || 0 : 0;
+  const selectedUnitPrice = selectedMed
+    ? Number(selectedMed.sellingPrice) || 0
+    : 0;
   const inventoryLineAmount =
     selectedMed && selectedUnitPrice > 0 && qtyNumber > 0
       ? Math.round(selectedUnitPrice * qtyNumber * 100) / 100
@@ -144,7 +148,11 @@ export default function PatientConsultationView({
       alert("Enter the dispense quantity for this inventory medicine.");
       return;
     }
-    if (!selectedMed && estPrice.trim() !== "" && !(parseFloat(estPrice) >= 0)) {
+    if (
+      !selectedMed &&
+      estPrice.trim() !== "" &&
+      !(parseFloat(estPrice) >= 0)
+    ) {
       alert("Price must be a valid amount.");
       return;
     }
@@ -182,12 +190,16 @@ export default function PatientConsultationView({
     setBillError(null);
     try {
       const res = await apiJson<{ data: { id: number } }>(
-        endpoint(API_ENDPOINTS.hospitalConsultationInvoice, { id: consultationId }),
+        endpoint(API_ENDPOINTS.hospitalConsultationInvoice, {
+          id: consultationId,
+        }),
         { method: "POST", body: JSON.stringify({}) },
       );
       navigate(`/billing/invoices/${res.data.id}`);
     } catch (err) {
-      setBillError(err instanceof ApiError ? err.detail : "Failed to generate the bill.");
+      setBillError(
+        err instanceof ApiError ? err.detail : "Failed to generate the bill.",
+      );
     } finally {
       setBilling(false);
     }
@@ -249,7 +261,8 @@ export default function PatientConsultationView({
         setSuccessModal({
           open: true,
           isDraft: saveMode === "draft",
-          consultationId: Number.isFinite(savedId) && savedId > 0 ? savedId : undefined,
+          consultationId:
+            Number.isFinite(savedId) && savedId > 0 ? savedId : undefined,
         });
       } else {
         alert(data?.message || "Failed to save consultation.");
@@ -299,6 +312,16 @@ export default function PatientConsultationView({
         setTreatmentFee(d.treatment_fee || "");
         setPrescriptions(d.prescriptions || []);
         setActiveTab(d.created_at?.split(" ")[0] || "");
+
+        // Mark the linked appointment as "In Treatment" once the consultation is opened.
+        if (String(d.status || "").toLowerCase() !== "completed") {
+          apiFetch(
+            `${API_ENDPOINTS.hospitalConsultations}/${appointmentId || patientId}/start`,
+            { method: "POST" },
+          ).catch((err) =>
+            console.error("Failed to mark appointment in treatment:", err),
+          );
+        }
       }
     } catch (err) {
       console.error("Error fetching consultation details:", err);
@@ -335,11 +358,14 @@ export default function PatientConsultationView({
                 onClick={() => handleGenerateBill(successModal.consultationId)}
                 className="mt-2 w-full py-2.5 bg-white border border-[#0b5c54] text-[#0b5c54] hover:bg-[#eaf6f5] disabled:opacity-60 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all"
               >
-                <Printer size={14} /> {billing ? "Generating Bill..." : "Generate / View Bill"}
+                <Printer size={14} />{" "}
+                {billing ? "Generating Bill..." : "Generate / View Bill"}
               </button>
             )}
             {billError && (
-              <p className="text-[11px] font-semibold text-rose-600 text-center">{billError}</p>
+              <p className="text-[11px] font-semibold text-rose-600 text-center">
+                {billError}
+              </p>
             )}
             <button
               onClick={() => {
@@ -364,35 +390,51 @@ export default function PatientConsultationView({
               </div>
               <div>
                 <div className="flex items-center gap-3">
-                  <h1 className="text-xl font-bold text-[#1a2632]">{patientName || "—"}</h1>
+                  <h1 className="text-xl font-bold text-[#1a2632]">
+                    {patientName || "—"}
+                  </h1>
                   <span className="px-2.5 py-0.5 bg-[#f0f4f5] text-[#3a9898] font-bold text-xs rounded-md border border-[#dde5e7]">
                     {patientMrn || `#${patientId}`}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6e8294] mt-1.5 font-medium">
-                  {patientPhone && <span className="flex items-center gap-1"><Phone size={12} /> {patientPhone}</span>}
+                  {patientPhone && (
+                    <span className="flex items-center gap-1">
+                      <Phone size={12} /> {patientPhone}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
-            <button className="text-[#8b9bae] hover:text-[#1a2632]"><MoreHorizontal size={18} /></button>
+            <button className="text-[#8b9bae] hover:text-[#1a2632]">
+              <MoreHorizontal size={18} />
+            </button>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 pt-4 text-xs">
             <div>
               <p className="text-[#8b9bae] font-semibold">Age & Gender</p>
-              <p className="font-bold text-[#1a2632] mt-0.5 capitalize">{patientAge ?? "—"} / {patientGender || "—"}</p>
+              <p className="font-bold text-[#1a2632] mt-0.5 capitalize">
+                {patientAge ?? "—"} / {patientGender || "—"}
+              </p>
             </div>
             <div>
               <p className="text-[#8b9bae] font-semibold">DOB</p>
-              <p className="font-bold text-[#1a2632] mt-0.5">{patientDob || "—"}</p>
+              <p className="font-bold text-[#1a2632] mt-0.5">
+                {patientDob || "—"}
+              </p>
             </div>
             <div>
               <p className="text-[#8b9bae] font-semibold">Blood Type</p>
-              <p className="font-bold text-[#1a2632] mt-0.5">{patientBloodGroup || "—"}</p>
+              <p className="font-bold text-[#1a2632] mt-0.5">
+                {patientBloodGroup || "—"}
+              </p>
             </div>
             <div>
               <p className="text-[#8b9bae] font-semibold">Status</p>
-              <p className="font-bold text-[#1a2632] mt-0.5 capitalize">{"active"}</p>
+              <p className="font-bold text-[#1a2632] mt-0.5 capitalize">
+                {"active"}
+              </p>
             </div>
           </div>
         </div>
@@ -401,33 +443,44 @@ export default function PatientConsultationView({
         <div className="lg:col-span-3 bg-white rounded-2xl p-5 border border-[#dde5e7] shadow-xs flex flex-col justify-between">
           <h2 className="text-xs font-bold text-[#1a2632] mb-2">Allergies</h2>
           <div className="flex flex-wrap gap-2">
-            {allergies
-              ? allergies.split(",").map((a, i) => (
-                  <span key={i} className="flex items-center gap-1.5 text-xs font-semibold text-[#5a6a76]">
-                    <span className="w-2 h-2 rounded-full bg-[#0b5c54]"></span>
-                    {a.trim()}
-                  </span>
-                ))
-              : <span className="text-xs text-[#8b9bae]">No allergies recorded</span>}
+            {allergies ? (
+              allergies.split(",").map((a, i) => (
+                <span
+                  key={i}
+                  className="flex items-center gap-1.5 text-xs font-semibold text-[#5a6a76]"
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#0b5c54]"></span>
+                  {a.trim()}
+                </span>
+              ))
+            ) : (
+              <span className="text-xs text-[#8b9bae]">
+                No allergies recorded
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       {/* ── 2. DATE TABS ── */}
       <div className="flex items-center gap-3 mb-4">
-        {historyTabs.length > 0 ? historyTabs.map((h, idx) => (
-          <button
-            key={h.id}
-            onClick={() => setActiveTab(h.createdAt?.split(" ")[0] || String(idx))}
-            className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${
-              activeTab === (h.createdAt?.split(" ")[0] || String(idx))
-                ? "bg-[#0b5c54] text-white shadow-sm"
-                : "bg-white text-[#0b5c54] border border-[#dde5e7] hover:bg-[#eaf6f5]"
-            }`}
-          >
-            {h.createdAt?.split(" ")[0] || `Visit ${idx + 1}`}
-          </button>
-        )) : activeTab ? (
+        {historyTabs.length > 0 ? (
+          historyTabs.map((h, idx) => (
+            <button
+              key={h.id}
+              onClick={() =>
+                setActiveTab(h.createdAt?.split(" ")[0] || String(idx))
+              }
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === (h.createdAt?.split(" ")[0] || String(idx))
+                  ? "bg-[#0b5c54] text-white shadow-sm"
+                  : "bg-white text-[#0b5c54] border border-[#dde5e7] hover:bg-[#eaf6f5]"
+              }`}
+            >
+              {h.createdAt?.split(" ")[0] || `Visit ${idx + 1}`}
+            </button>
+          ))
+        ) : activeTab ? (
           <button className="px-5 py-2 rounded-xl text-xs font-bold bg-[#0b5c54] text-white shadow-sm">
             {activeTab}
           </button>
@@ -591,7 +644,7 @@ export default function PatientConsultationView({
 
           <div>
             <label className="block text-xs font-bold text-[#1a2632] mb-1">
-              Patient Note
+              Doctor Note
             </label>
             <textarea
               rows={3}
@@ -690,7 +743,9 @@ export default function PatientConsultationView({
                       setShowSuggestions(true);
                     }}
                     onFocus={() => setShowSuggestions(true)}
-                    onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                    onBlur={() =>
+                      setTimeout(() => setShowSuggestions(false), 150)
+                    }
                     className="w-full pl-8 pr-20 py-2 text-xs border border-[#dde5e7] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#3a9898]"
                   />
                   <span
@@ -719,7 +774,9 @@ export default function PatientConsultationView({
                           className="w-full text-left px-3 py-2 hover:bg-[#eaf6f5] flex items-center justify-between gap-2"
                         >
                           <span>
-                            <span className="block text-xs font-bold text-[#1a2632]">{m.name}</span>
+                            <span className="block text-xs font-bold text-[#1a2632]">
+                              {m.name}
+                            </span>
                             <span className="block text-[10px] text-[#8b9bae]">
                               {m.sku} • Stock: {m.stockQuantity} {m.unit}
                             </span>
@@ -916,12 +973,16 @@ export default function PatientConsultationView({
                       )}
                     </p>
                     <p className="text-[10px] text-[#8b9bae]">
-                      {[item.dosage, item.detail, item.duration].filter(Boolean).join(" • ")}
+                      {[item.dosage, item.detail, item.duration]
+                        .filter(Boolean)
+                        .join(" • ")}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="font-bold text-[#1a2632]">
-                      {parseFloat(item.price) > 0 ? formatINR(item.price) : "Unpriced"}
+                      {parseFloat(item.price) > 0
+                        ? formatINR(item.price)
+                        : "Unpriced"}
                     </span>
                     <button
                       onClick={() => handleDeleteMedication(item.id)}
@@ -940,7 +1001,8 @@ export default function PatientConsultationView({
                 </span>
               </p>
               <p className="text-[10px] text-[#8b9bae] text-right">
-                Estimate only. Final bill amounts are calculated by the billing system.
+                Estimate only. Final bill amounts are calculated by the billing
+                system.
               </p>
             </div>
           </div>

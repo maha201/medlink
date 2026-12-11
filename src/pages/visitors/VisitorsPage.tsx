@@ -25,6 +25,7 @@ export interface Visitor {
   mobile: string;
   visitorType: string;
   whomToVisit: string;
+  purpose: string;
   department?: string;
   checkIn: string;
   checkOut: string;
@@ -74,6 +75,7 @@ export default function VisitorsPage() {
         mobile: v.mobile || "",
         visitorType: v.visitor_type || v.visitorType || "Visitor",
         whomToVisit: v.whom_to_visit || v.whomToVisit || "-",
+        purpose: v.purpose || "",
         department: v.department || "General",
         checkIn: v.check_in || v.checkIn || "-",
         checkOut: v.check_out || v.checkOut || "-",
@@ -192,7 +194,7 @@ export default function VisitorsPage() {
       mobile: visitor.mobile,
       visitorType: visitor.visitorType,
       whomToVisit: visitor.whomToVisit,
-      purpose: visitor.visitorType,
+      purpose: visitor.purpose,
       checkIn: visitor.checkIn,
       checkOut: visitor.checkOut,
       remarks: visitor.remarks,

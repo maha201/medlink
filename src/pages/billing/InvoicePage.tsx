@@ -85,7 +85,7 @@ const METHOD_LABELS: Record<string, string> = {
   upi: "UPI",
   card: "Card",
   insurance: "Insurance",
-  multiple: "Multiple",
+  multiple: "Split (Multiple)",
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -448,41 +448,63 @@ function PaymentPanel({
   onUpdated: (inv: InvoiceDetail) => void;
 }) {
   const modes = invoice.allowedPaymentModes.length ? invoice.allowedPaymentModes : ["cash"];
-  const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState(modes[0]);
-  const [reference, setReference] = useState("");
+  type PayRow = { amount: string; method: string; reference: string };
+  const [rows, setRows] = useState<PayRow[]>([{ amount: "", method: modes[0], reference: "" }]);
+  const updateRow = (i: number, patch: Partial<PayRow>) =>
+    setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  const rowsTotal = rows.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0);
+  const addSplitRow = () =>
+    setRows((prev) => {
+      const used = new Set(prev.map((r) => r.method));
+      const nextMethod = modes.find((m) => !used.has(m)) ?? modes[0];
+      const remaining = Math.max(0, invoice.balanceDue - prev.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0));
+      return [...prev, { amount: remaining > 0 ? remaining.toFixed(2) : "", method: nextMethod, reference: "" }];
+    });
+  const removeRow = (i: number) => setRows((prev) => prev.filter((_, idx) => idx !== i));
   const [discount, setDiscount] = useState(String(invoice.discountAmount || ""));
   const [busy, setBusy] = useState<"pay" | "discount" | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
-    setAmount(invoice.balanceDue > 0 ? invoice.balanceDue.toFixed(2) : "");
+    setRows([{ amount: invoice.balanceDue > 0 ? invoice.balanceDue.toFixed(2) : "", method: modes[0], reference: "" }]);
     setDiscount(String(invoice.discountAmount || ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice.balanceDue, invoice.discountAmount]);
 
   const recordPayment = async () => {
     setMessage(null);
-    const value = parseFloat(amount);
-    if (!(value > 0)) {
-      setMessage({ ok: false, text: "Enter a payment amount greater than zero." });
+    const entries = rows.map((r) => ({ ...r, value: parseFloat(r.amount) }));
+    if (entries.some((e) => !(e.value > 0))) {
+      setMessage({ ok: false, text: "Every payment row needs an amount greater than zero." });
       return;
     }
-    if (value > invoice.balanceDue + 0.001) {
-      setMessage({ ok: false, text: `Amount cannot exceed the balance of ${formatINR(invoice.balanceDue)}.` });
+    const total = entries.reduce((sum, e) => sum + e.value, 0);
+    if (total > invoice.balanceDue + 0.001) {
+      setMessage({ ok: false, text: `Total ${formatINR(total)} cannot exceed the balance of ${formatINR(invoice.balanceDue)}.` });
       return;
     }
     setBusy("pay");
+    let latest: InvoiceDetail | null = null;
+    let done = 0;
     try {
-      const res = await apiJson<{ data: InvoiceDetail }>(
-        endpoint(API_ENDPOINTS.hospitalInvoicePayments, { id: invoice.id }),
-        { method: "POST", body: JSON.stringify({ amount: value, method, reference }) },
-      );
-      setReference("");
-      onUpdated(res.data);
-      setMessage({ ok: true, text: "Payment recorded." });
+      // Each split part is recorded as its own payment (backend marks the invoice method as "multiple").
+      for (const e of entries) {
+        const res = await apiJson<{ data: InvoiceDetail }>(
+          endpoint(API_ENDPOINTS.hospitalInvoicePayments, { id: invoice.id }),
+          { method: "POST", body: JSON.stringify({ amount: e.value, method: e.method, reference: e.reference }) },
+        );
+        latest = res.data;
+        done += 1;
+      }
+      setMessage({ ok: true, text: entries.length > 1 ? `Split payment recorded (${entries.length} parts).` : "Payment recorded." });
     } catch (err) {
-      setMessage({ ok: false, text: err instanceof ApiError ? err.detail : "Failed to record payment." });
+      const detail = err instanceof ApiError ? err.detail : "Failed to record payment.";
+      setMessage({
+        ok: false,
+        text: done > 0 ? `${done} of ${entries.length} parts recorded; the rest failed: ${detail}` : detail,
+      });
     } finally {
+      if (latest) onUpdated(latest);
       setBusy(null);
     }
   };
@@ -526,23 +548,50 @@ function PaymentPanel({
 
         {invoice.balanceDue > 0 ? (
           <div className="space-y-2 pt-1">
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#5a6a76] mb-1">Amount (₹)</label>
-                <input type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputCls} />
+            {rows.map((row, i) => (
+              <div key={i} className={rows.length > 1 ? "border border-[#eef3f5] rounded-xl p-2.5 space-y-2" : "space-y-2"}>
+                {rows.length > 1 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-bold text-[#3a9898]">Part {i + 1}</span>
+                    <button type="button" onClick={() => removeRow(i)} className="text-[10.5px] font-semibold text-rose-500 hover:text-rose-700">
+                      Remove
+                    </button>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10.5px] font-semibold text-[#5a6a76] mb-1">Amount (₹)</label>
+                    <input type="number" min={0} step="0.01" value={row.amount} onChange={(e) => updateRow(i, { amount: e.target.value })} className={inputCls} />
+                  </div>
+                  <div>
+                    <label className="block text-[10.5px] font-semibold text-[#5a6a76] mb-1">Method</label>
+                    <select value={row.method} onChange={(e) => updateRow(i, { method: e.target.value })} className={inputCls}>
+                      {modes.map((m) => (
+                        <option key={m} value={m}>{METHOD_LABELS[m] ?? m}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-semibold text-[#5a6a76] mb-1">Reference (UPI / card txn, optional)</label>
+                  <input value={row.reference} onChange={(e) => updateRow(i, { reference: e.target.value })} className={inputCls} maxLength={100} />
+                </div>
               </div>
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#5a6a76] mb-1">Method</label>
-                <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>
-                  {modes.map((m) => (
-                    <option key={m} value={m}>{METHOD_LABELS[m] ?? m}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10.5px] font-semibold text-[#5a6a76] mb-1">Reference (UPI / card txn, optional)</label>
-              <input value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} maxLength={100} />
+            ))}
+            <div className="flex items-center justify-between text-[11px]">
+              <button
+                type="button"
+                onClick={addSplitRow}
+                disabled={busy !== null}
+                className="font-bold text-[#3a9898] hover:text-[#2b6e6e] disabled:opacity-60"
+              >
+                + Split Payment
+              </button>
+              {rows.length > 1 && (
+                <span className={rowsTotal > invoice.balanceDue + 0.001 ? "font-bold text-rose-600" : "font-semibold text-[#5a6a76]"}>
+                  Total {formatINR(rowsTotal)} / Balance {formatINR(invoice.balanceDue)}
+                </span>
+              )}
             </div>
             <button
               onClick={recordPayment}

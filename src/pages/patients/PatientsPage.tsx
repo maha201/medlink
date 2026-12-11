@@ -153,17 +153,24 @@ export default function PatientsPage() {
     if (!patientToDelete) return;
     setIsDeleting(true);
     try {
-      setPatients((prev) => prev.filter((p) => p.id !== patientToDelete.id));
+      const response = await apiFetch(
+        `${API_ENDPOINTS.hospitalPatients}/${patientToDelete.id}`,
+        { method: "DELETE" },
+      );
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.success === false) {
+        throw new Error(result?.message || "Failed to delete patient.");
+      }
+
       if (viewPatient?.id === patientToDelete.id) {
         setViewPatient(null);
       }
       setDeleteModalOpen(false);
       setPatientToDelete(null);
+      fetchPatients();
     } catch (err: any) {
       console.error("Delete Patient Error:", err);
-      setPatients((prev) => prev.filter((p) => p.id !== patientToDelete.id));
-      setDeleteModalOpen(false);
-      setPatientToDelete(null);
+      alert(err?.message || "Failed to delete patient.");
     } finally {
       setIsDeleting(false);
     }
@@ -261,16 +268,21 @@ export default function PatientsPage() {
 
               <div className="space-y-3">
                 <h4 className="text-xs font-bold text-[#8b9bae] uppercase tracking-wider">
-                  Appointment Log
+                  Address
                 </h4>
                 <div className="space-y-2 text-xs bg-[#f8fafb] p-3.5 rounded-xl border border-[#e8edf2]">
-                  <div className="flex items-center justify-between text-[#1a2632]">
-                    <span className="flex items-center gap-1.5 text-[#5a6a76]">
-                      <Calendar size={13} className="text-[#3a9898]" />{" "}
-                      Appointment Date:
+                  <div className="flex items-start justify-between gap-3 text-[#1a2632]">
+                    <span className="flex items-center gap-1.5 text-[#5a6a76] shrink-0">
+                      <Calendar size={13} className="text-[#3a9898]" /> Street:
                     </span>
+                    <span className="font-semibold text-right">
+                      {viewPatient.address || "N/A"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#1a2632]">
+                    <span className="text-[#5a6a76]">City / Postal Code:</span>
                     <span className="font-semibold">
-                      {viewPatient.appointmentDate || "N/A"}
+                      {viewPatient.cityPostalCode || "N/A"}
                     </span>
                   </div>
                 </div>
@@ -448,7 +460,7 @@ export default function PatientsPage() {
                     Phone Number ↕
                   </th>
                   <th className="py-4 px-4 text-xs font-medium text-[#8b9bae] whitespace-nowrap">
-                    Appointment Date ↕
+                    City ↕
                   </th>
                   <th className="py-4 px-4 text-center text-xs font-medium text-[#8b9bae] whitespace-nowrap">
                     Status ↕
@@ -531,9 +543,9 @@ export default function PatientsPage() {
                         {row.phone || "—"}
                       </td>
 
-                      {/* Appointment Date */}
+                      {/* City */}
                       <td className="py-4 px-4 text-sm text-[#5a6a76] whitespace-nowrap">
-                        {row.appointmentDate || "N/A"}
+                        {row.cityPostalCode || "—"}
                       </td>
 
                       {/* Status Badge */}
