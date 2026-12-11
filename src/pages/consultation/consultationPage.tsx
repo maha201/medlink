@@ -123,8 +123,7 @@ export default function ConsultationPage() {
             item.appointment_time ||
             item.created_at?.split("T")[1]?.slice(0, 5) ||
             "",
-          location:
-            item.location || item.room || item.room_no || "",
+          location: item.location || item.room || item.room_no || "",
           status: item.status || "Start",
           highlight: item.highlight || false,
         }),
@@ -212,11 +211,6 @@ export default function ConsultationPage() {
           <h2 className="text-2xl font-bold text-[#1a2632]">Consultation</h2>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#eaf6f5] text-[#3a9898] rounded-full text-xs font-semibold border border-[#c4e4e0] cursor-pointer">
-              <span>Gender</span>
-              <ChevronDown size={14} />
-            </div>
-
             <button
               onClick={() => setShowModal(true)}
               className="flex items-center gap-2 px-4 py-2 bg-[#3a9898] hover:bg-[#2b6e6e] text-white text-xs font-bold rounded-xl transition-all shadow-sm shadow-[#3a9898]/20 ml-2"
