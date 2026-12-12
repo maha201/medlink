@@ -70,6 +70,20 @@ const parseAvailableSlots = (payload: unknown): string[] => {
   });
 };
 
+/** Backend stores gender lowercase ("male"); the select uses "Male" / "Female" / "Other". */
+const normalizeGender = (value: unknown): string => {
+  const g = String(value ?? "").trim().toLowerCase();
+  if (g === "male" || g === "m") return "Male";
+  if (g === "female" || g === "f") return "Female";
+  if (g === "other" || g === "o") return "Other";
+  return "";
+};
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 interface Props {
   onClose: () => void;
   onSuccess?: () => void;
@@ -122,7 +136,7 @@ export default function BookAppointmentModal({
   const [patientName, setPatientName] = useState("");
   const [mrn, setMrn] = useState("");
   const [phone, setPhone] = useState("");
-  const [gender, setGender] = useState("Female");
+  const [gender, setGender] = useState("");
   const [age, setAge] = useState("");
 
   // New Patient Identity & Contact Fields
@@ -142,15 +156,13 @@ export default function BookAppointmentModal({
   const [doctorsError, setDoctorsError] = useState<string | null>(null);
   const [departmentId, setDepartmentId] = useState("1");
   const [apptType, setApptType] = useState("consultation");
-  const [date, setDate] = useState("2026-09-27");
+  const [date, setDate] = useState(todayIso);
   const [fee, setFee] = useState("500");
   const [timeSlot, setTimeSlot] = useState("");
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState<string | null>(null);
-  const [notes, setNotes] = useState(
-    "Patient presents with intermittent chest discomfort and mild shortness of breath over the past 3 days.",
-  );
+  const [notes, setNotes] = useState("");
 
   const [consultationType, setConsultationType] = useState("In-clinic");
   const [consultationSource, setConsultationSource] = useState("Walk-in");
@@ -184,7 +196,7 @@ export default function BookAppointmentModal({
     setPatientName(initialData.patientName || "");
     setMrn(initialData.patientMrn || "");
     setPhone(initialData.phone || "");
-    setGender(initialData.gender || "Female");
+    setGender(normalizeGender(initialData.gender));
     setAge(String(initialData.age || ""));
     setDoctorId(String(initialData.doctorId || initialData.doctor_id || ""));
     setDepartmentId(
@@ -286,6 +298,13 @@ export default function BookAppointmentModal({
 
         const payload = await response.json();
         const slots = parseAvailableSlots(payload);
+        const ownSlot = initialData?.timeSlot || initialData?.time_slot || "";
+        const ownDate = String(
+          initialData?.appointmentDate || initialData?.appointment_date || "",
+        ).slice(0, 10);
+        if (ownSlot && ownDate === date && !slots.includes(ownSlot)) {
+          slots.unshift(ownSlot);
+        }
         if (cancelled) return;
 
         setAvailableSlots(slots);
@@ -370,7 +389,7 @@ export default function BookAppointmentModal({
       "";
     setPatientName(fullName);
     setPhone(patient.phone || patient.mobile || "");
-    setGender(patient.gender || "Female");
+    setGender(normalizeGender(patient.gender));
     setMrn(patient.mrn || `PT-${patient.id}`);
 
     const computedAge = patient.age
@@ -426,8 +445,14 @@ export default function BookAppointmentModal({
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
+        const errBody = await response.json().catch(() => null);
+        const fieldErrors = errBody?.errors
+          ? Object.values(errBody.errors).flat().join(" ")
+          : "";
         throw new Error(
-          `Failed to ${isEditing ? "update" : patientTab === "new" ? "register" : "book"} appointment (HTTP ${response.status}).`,
+          fieldErrors ||
+            errBody?.message ||
+            `Failed to ${isEditing ? "update" : patientTab === "new" ? "register" : "book"} appointment (HTTP ${response.status}).`,
         );
       }
 
@@ -652,6 +677,9 @@ export default function BookAppointmentModal({
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
                   >
+                    <option value="" disabled>
+                      Select
+                    </option>
                     <option value="Female">Female</option>
                     <option value="Male">Male</option>
                     <option value="Other">Other</option>
@@ -805,7 +833,8 @@ export default function BookAppointmentModal({
             </div>
           )}
 
-          {/* Section 2 — Clinical Details */}
+          {/* Section 2 — Clinical Details (not shown when registering a new patient) */}
+          {patientTab !== "new" && (
           <div className="border border-[#e8edf2] rounded-[14px] p-5">
             <SectionHead n="2" title="Clinical Details & Specialist" />
 
@@ -877,6 +906,7 @@ export default function BookAppointmentModal({
               </div>
             </div>
           </div>
+          )}
 
           {/* Section 3 — Date & Time */}
           <div className="border border-[#e8edf2] rounded-[14px] p-5">
