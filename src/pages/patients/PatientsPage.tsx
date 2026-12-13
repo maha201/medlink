@@ -16,7 +16,7 @@ import {
   Calendar,
   Droplet,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useState, useEffect, useCallback, useRef } from "react";
 import RegisterPatientModal from "./AddPatientPage";
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
@@ -37,6 +37,7 @@ interface Patient {
 }
 
 export default function PatientsPage() {
+  const navigate = useNavigate();
   const [showModal, setShowModal] = useState(false);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -507,7 +508,7 @@ export default function PatientsPage() {
                           </div>
                           <div>
                             <span
-                              onClick={() => setViewPatient(row)}
+                              onClick={() => navigate(`/patients/${row.id}`)}
                               className="text-sm font-bold text-[#1a2632] hover:text-[#3a9898] transition-colors cursor-pointer"
                             >
                               {fullName}
@@ -567,7 +568,7 @@ export default function PatientsPage() {
                       <td className="py-4 px-6 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
-                            onClick={() => setViewPatient(row)}
+                            onClick={() => navigate(`/patients/${row.id}`)}
                             className="p-1.5 rounded-lg border border-[#dde5e7] hover:bg-[#eaf6f5] hover:text-[#3a9898] text-[#8b9bae] transition-colors cursor-pointer"
                             title="View Profile"
                           >

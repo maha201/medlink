@@ -49,6 +49,8 @@ export const API_ENDPOINTS = {
   hospitalInventoryItems: "hospital/inventory/items",
   hospitalStockTransaction: "hospital/inventory/stock-transaction",
   hospitalDoctorProfile: "hospital/doctor-profile", // Added
+  hospitalDoctorProfiles: "hospital/doctor-profiles",
+  hospitalDoctorProfileById: "hospital/doctor-profiles/{id}",
   hospitalDoctorSchedule: "hospital/doctor-schedule", // Added
   // TODO: Confirm the backend endpoint for creating hospital staff accounts.
 

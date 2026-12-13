@@ -26,6 +26,13 @@ export interface DaySlot {
   videoEnd: string;
 }
 
+interface DoctorListItem {
+  id: string;
+  name: string;
+  specialization: string;
+  staffStatus: string | null;
+}
+
 export interface DoctorProfileData {
   id?: string;
   name: string;
@@ -118,14 +125,56 @@ export default function DoctorProfilePage() {
   const [isSaved, setIsSaved] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // 1. Initial Data Fetching via apiFetch Standard
+  // Doctors list: every staff member with the "doctor" role
+  const [doctors, setDoctors] = useState<DoctorListItem[]>([]);
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>("");
+
   useEffect(() => {
+    let cancelled = false;
+    const fetchDoctors = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await apiFetch(API_ENDPOINTS.hospitalDoctorProfiles, { method: "GET" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to load doctors.");
+        }
+        const list: DoctorListItem[] = (Array.isArray(data.data) ? data.data : [])
+          .filter((d: any) => d && d.id != null)
+          .map((d: any) => ({
+            id: String(d.id),
+            name: String(d.name || "Doctor"),
+            specialization: String(d.specialization || ""),
+            staffStatus: d.staffStatus ?? null,
+          }));
+        if (cancelled) return;
+        setDoctors(list);
+        setSelectedDoctorId((current) =>
+          list.some((d) => d.id === current) ? current : (list[0]?.id ?? ""),
+        );
+        if (list.length === 0) setLoading(false);
+      } catch (err: any) {
+        if (cancelled) return;
+        setError(err.message || "Error occurred while loading doctors.");
+        setLoading(false);
+      }
+    };
+    fetchDoctors();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 1. Load the selected doctor's profile + weekly schedule
+  useEffect(() => {
+    if (!selectedDoctorId) return;
+    let cancelled = false;
     const fetchDoctorProfile = async () => {
       setLoading(true);
       setError(null);
       try {
-        const endpoint =
-          API_ENDPOINTS.hospitalDoctorProfile || "/hospital/doctor-profile";
+        const endpoint = API_ENDPOINTS.hospitalDoctorProfileById.replace("{id}", selectedDoctorId);
         const response = await apiFetch(endpoint, { method: "GET" });
 
         if (!response.ok) {
@@ -137,10 +186,11 @@ export default function DoctorProfilePage() {
 
         const data = await response.json();
         const payload = data.data || data;
+        if (cancelled) return;
 
         if (payload.profile) {
           setProfile({
-            id: payload.profile.id,
+            id: String(payload.profile.id),
             name: payload.profile.name || "",
             specialization: payload.profile.specialization || "",
             qualification: payload.profile.qualification || "",
@@ -163,18 +213,24 @@ export default function DoctorProfilePage() {
               videoEnd: String(day.videoEnd ?? day.video_end ?? "18:00"),
             })),
           );
+        } else {
+          setSchedule(defaultDays);
         }
       } catch (err: any) {
+        if (cancelled) return;
         setError(
           err.message || "Error occurred while fetching doctor details.",
         );
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchDoctorProfile();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDoctorId]);
 
   // 2. Form Submission & Save API Call
   const handleSubmit = async (e: React.FormEvent) => {
@@ -182,8 +238,12 @@ export default function DoctorProfilePage() {
     setIsSaving(true);
     setError(null);
 
-    const endpoint =
-      API_ENDPOINTS.hospitalDoctorProfile || "/hospital/doctor-profile";
+    if (!selectedDoctorId) {
+      setIsSaving(false);
+      setError("Select a doctor first.");
+      return;
+    }
+    const endpoint = API_ENDPOINTS.hospitalDoctorProfileById.replace("{id}", selectedDoctorId);
 
     try {
       const response = await apiFetch(endpoint, {
@@ -208,6 +268,14 @@ export default function DoctorProfilePage() {
         );
       }
 
+      // Keep the doctor list label in step with the saved name / specialization
+      setDoctors((prev) =>
+        prev.map((d) =>
+          d.id === selectedDoctorId
+            ? { ...d, name: profile.name || d.name, specialization: profile.specialization }
+            : d,
+        ),
+      );
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 3000);
     } catch (err: any) {
@@ -275,7 +343,7 @@ export default function DoctorProfilePage() {
       )
     : 0;
 
-  if (loading) {
+  if (loading && doctors.length === 0) {
     return (
       <div className="min-h-[400px] flex flex-col items-center justify-center gap-3 text-[#3a9898]">
         <Loader2 size={32} className="animate-spin" />
@@ -304,6 +372,61 @@ export default function DoctorProfilePage() {
           {error}
         </div>
       )}
+
+      {/* Doctor selector: all staff with the doctor role */}
+      <div className="bg-white border border-[#dde5e7] rounded-2xl p-4 shadow-sm">
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-xs font-bold text-[#1a2632]">
+            Doctors <span className="text-[#8b9bae] font-semibold">({doctors.length})</span>
+            {loading && (
+              <Loader2 size={12} className="inline ml-2 animate-spin text-[#3a9898]" />
+            )}
+          </p>
+          <p className="text-[11px] text-[#8b9bae]">
+            Select a doctor to view and edit their profile and appointment slots
+          </p>
+        </div>
+        {doctors.length === 0 ? (
+          <p className="text-xs text-[#8b9bae]">
+            No staff with the Doctor role yet. Add one in Team &amp; Access with role "Doctor".
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {doctors.map((d) => {
+              const active = d.id === selectedDoctorId;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setSelectedDoctorId(d.id)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition-all ${
+                    active
+                      ? "border-[#3a9898] bg-[#eaf6f5]"
+                      : "border-[#e2e8ed] bg-[#f8fafb] hover:border-[#c4d4dc]"
+                  }`}
+                >
+                  <span
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                      active ? "bg-[#3a9898] text-white" : "bg-[#dde5e7] text-[#5a6a76]"
+                    }`}
+                  >
+                    {d.name.replace(/^dr\.?\s*/i, "").charAt(0).toUpperCase() || "D"}
+                  </span>
+                  <span>
+                    <span className={`block text-xs font-bold ${active ? "text-[#3a9898]" : "text-[#1a2632]"}`}>
+                      {/^dr\.?\s/i.test(d.name) ? d.name : `Dr. ${d.name}`}
+                    </span>
+                    <span className="block text-[10.5px] text-[#8b9bae]">
+                      {d.specialization || "Specialization not set"}
+                      {d.staffStatus === "inactive" ? " • Inactive" : ""}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Top Banner Header */}
       <div className="bg-gradient-to-r from-white via-white to-[#f0f7f7] border border-[#dde5e7] rounded-2xl p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">

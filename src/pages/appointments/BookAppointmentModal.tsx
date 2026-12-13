@@ -114,6 +114,12 @@ export interface AppointmentFormData {
   phone?: string;
   gender?: string;
   age?: number | string;
+  dateOfBirth?: string;
+  doctorProfileId?: number | string | null;
+  consultationType?: string | null;
+  consultation_type?: string | null;
+  consultationSource?: string | null;
+  consultation_source?: string | null;
 }
 
 export default function BookAppointmentModal({
@@ -188,7 +194,7 @@ export default function BookAppointmentModal({
       "consultation"
     )
       .toLowerCase()
-      .replace(/[-\s]/g, "");
+      .replace(/[-_\s]/g, "");
 
     setSelectedPatientId(
       initialData.patientId ?? initialData.patient_id ?? "",
@@ -197,8 +203,25 @@ export default function BookAppointmentModal({
     setMrn(initialData.patientMrn || "");
     setPhone(initialData.phone || "");
     setGender(normalizeGender(initialData.gender));
-    setAge(String(initialData.age || ""));
-    setDoctorId(String(initialData.doctorId || initialData.doctor_id || ""));
+    setAge(
+      initialData.age !== undefined && initialData.age !== null && initialData.age !== ""
+        ? String(initialData.age)
+        : calculateAge(initialData.dateOfBirth),
+    );
+    // Dropdown options are doctor-profile ids; the appointment row stores doctors.id
+    setDoctorId(
+      String(
+        initialData.doctorProfileId ||
+          initialData.doctorId ||
+          initialData.doctor_id ||
+          "",
+      ),
+    );
+    const cType = initialData.consultationType || initialData.consultation_type;
+    if (cType) setConsultationType(cType);
+    const cSource =
+      initialData.consultationSource || initialData.consultation_source;
+    if (cSource) setConsultationSource(cSource);
     setDepartmentId(
       String(initialData.departmentId || initialData.department_id || "1"),
     );
@@ -226,15 +249,18 @@ export default function BookAppointmentModal({
       setDoctorsLoading(true);
       setDoctorsError(null);
       try {
-        const response = await apiFetch(API_ENDPOINTS.hospitalDoctorProfile, {
+        // All staff with the doctor role (each has a doctor profile + schedule)
+        const response = await apiFetch(API_ENDPOINTS.hospitalDoctorProfiles, {
           method: "GET",
         });
         if (!response.ok) {
           throw new Error(`Failed to load doctors (HTTP ${response.status}).`);
         }
         const payload = await response.json();
-        // Response shape: { data: { profile: {...} | [...], schedule: [...] } }
-        const rawProfile = payload?.data?.profile ?? payload?.data;
+        // Response shape: { data: [ {id, name, specialization, ...} ] }
+        const rawProfile = Array.isArray(payload?.data)
+          ? payload.data
+          : (payload?.data?.profile ?? payload?.data);
         const profiles: any[] = Array.isArray(rawProfile)
           ? rawProfile
           : rawProfile
@@ -356,7 +382,8 @@ export default function BookAppointmentModal({
       setIsSearching(true);
       try {
         const rawResponse = await apiFetch(
-          `${API_ENDPOINTS.hospitalPatients}?search=${encodeURIComponent(searchQuery)}`,
+          // include_all: a doctor login can still pick any patient of the hospital when booking
+          `${API_ENDPOINTS.hospitalPatients}?include_all=1&search=${encodeURIComponent(searchQuery)}`,
           { method: "GET" },
         );
         const res =

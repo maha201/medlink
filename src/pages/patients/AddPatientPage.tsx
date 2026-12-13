@@ -18,6 +18,35 @@ import {
 } from "lucide-react";
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
 
+/** API may return allergies as an array, a JSON string, a comma-separated string or null. */
+function normalizeAllergies(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((v) =>
+        typeof v === "string"
+          ? v
+          : v && typeof v === "object"
+            ? String((v as any).name ?? (v as any).label ?? "")
+            : String(v ?? ""),
+      )
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) return normalizeAllergies(parsed);
+    } catch {
+      /* plain text */
+    }
+    return value
+      .split(/[,;\n]/)
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 
 const availableTimeSlots = [
   "09:00 AM",
@@ -115,7 +144,8 @@ export default function RegisterPatientModal({
         source: initialData.source || "Walk-In",
       });
       setIntake(initialData.intakeType || "consultation");
-      setAllergies(initialData.allergies || []);
+      setAllergies(normalizeAllergies(initialData.allergies));
+      setAllergyInput("");
       setPhotoPreview(initialData.photoUrl || initialData.photo || null);
       setAppointmentDate(initialData.appointmentDate || "");
       setSelectedSlot(initialData.selectedSlot || "09:30 AM");
@@ -168,7 +198,11 @@ export default function RegisterPatientModal({
       emergencyContactPhone: restFormData.emergencyPhone,
       photoUrl: photoPreview,
       intakeType: intake,
-      allergies,
+      // Include a typed allergy even if Enter was not pressed
+      allergies:
+        allergyInput.trim() && !allergies.includes(allergyInput.trim())
+          ? [...allergies, allergyInput.trim()]
+          : allergies,
       photo: photoPreview,
       appointmentDate,
       selectedSlot,

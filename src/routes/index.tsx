@@ -6,6 +6,7 @@ import { ProtectedRoute } from "./ProtectedRoute";
 import { SuperAdminRoute } from "./SuperAdminRoute";
 import VisitorsPage from "@/pages/visitors/VisitorsPage";
 import ConsultationPage from "@/pages/consultation/consultationPage";
+import ConsultationViewRoute from "@/pages/consultation/ConsultationViewRoute";
 import FollowUpPage from "@/pages/follow-up/followUpPage";
 import TeamAndAccessPage from "@/pages/team-access/TeamAndAccessPage";
 import ClinicSettingsPage from "@/components/settings/ClinicSettingsPage";
@@ -180,6 +181,7 @@ export const router = createBrowserRouter([
           { path: "/treatment-plan", element: S(<TreatmentPlanList />) },
           { path: "/follow-up", element: S(<FollowUpPage />) },
           { path: "/consultation", element: S(<ConsultationPage />) },
+          { path: "/consultation/:id", element: S(<ConsultationViewRoute />) },
           { path: "/patients/new", element: S(<AddPatientPage />) },
           { path: "/patients/:id", element: S(<PatientDetailPage />) },
           { path: "/doctors", element: S(<DoctorsPage />) },

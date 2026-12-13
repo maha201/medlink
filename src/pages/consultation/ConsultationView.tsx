@@ -39,7 +39,7 @@ export default function PatientConsultationView({
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState("9/8/2026");
+  const [activeTab, setActiveTab] = useState("");
   const [successModal, setSuccessModal] = useState<{
     open: boolean;
     isDraft: boolean;
@@ -56,7 +56,11 @@ export default function PatientConsultationView({
   const [patientDob, setPatientDob] = useState("");
   const [patientBloodGroup, setPatientBloodGroup] = useState("");
   const [patientMrn, setPatientMrn] = useState("");
+  // Real patient id from the loaded consultation (the route only knows the consultation id)
+  const [loadedPatientId, setLoadedPatientId] = useState<string>("");
   const [historyTabs, setHistoryTabs] = useState<any[]>([]);
+  // Consultation currently shown in the form (changes when a date tab is clicked)
+  const [viewedConsultationId, setViewedConsultationId] = useState<string>(appointmentId || "");
 
   // Clinical Record States
   const [chiefComplaint, setChiefComplaint] = useState("");
@@ -91,6 +95,13 @@ export default function PatientConsultationView({
   // Fee Details States
   const [doctorFee, setDoctorFee] = useState("");
   const [treatmentFee, setTreatmentFee] = useState("");
+  // Treatment / procedure chosen from Treatment Plans (amount auto-fills, stays editable)
+  const [treatmentPlans, setTreatmentPlans] = useState<
+    { id: string; name: string; price: number }[]
+  >([]);
+  const [treatmentPlansError, setTreatmentPlansError] = useState<string | null>(null);
+  const [treatmentPlanId, setTreatmentPlanId] = useState("");
+  const [treatmentName, setTreatmentName] = useState("");
 
   // Prescribed Medication List
   const [prescriptions, setPrescriptions] = useState<any[]>([]);
@@ -226,8 +237,9 @@ export default function PatientConsultationView({
     setSaving(true);
     try {
       const payload = {
-        patientId,
-        appointmentId,
+        patientId: loadedPatientId || patientId,
+        // Save into the visit being viewed (the backend updates that consultation record)
+        appointmentId: viewedConsultationId || appointmentId,
         chiefComplaint,
         diagnosis,
         conditions,
@@ -243,6 +255,8 @@ export default function PatientConsultationView({
         prescriptions,
         doctorFee: parseFloat(doctorFee) || 0,
         treatmentFee: parseFloat(treatmentFee) || 0,
+        treatmentPlanId: treatmentPlanId ? Number(treatmentPlanId) : null,
+        treatmentName: treatmentName || null,
         totalRxPrice,
         totalPayable: parseFloat(totalPayable) || 0,
         status: saveMode,
@@ -275,18 +289,65 @@ export default function PatientConsultationView({
     }
   };
 
-  const fetchConsultationDetails = useCallback(async () => {
-    if (!patientId && !appointmentId) return;
-    setLoading(true);
-    try {
-      const res = await apiFetch(
-        `${API_ENDPOINTS.hospitalConsultations}/${appointmentId || patientId}`,
-        { method: "GET" },
-      );
-      const json = typeof res?.json === "function" ? await res.json() : res;
-      const d = json?.data || json;
+  // Active treatment plans for the Treatment / Procedure dropdown
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch(`${API_ENDPOINTS.hospitalTreatmentPlans}?is_active=1&per_page=100&sort_by=name&sort_order=asc`, {
+      method: "GET",
+    })
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json?.message || "Failed to load treatment plans.");
+        const list = (Array.isArray(json?.data) ? json.data : []).map((t: any) => ({
+          id: String(t.id),
+          name: String(t.name ?? "Treatment"),
+          price: Number(t.price) || 0,
+        }));
+        if (!cancelled) {
+          setTreatmentPlans(list);
+          setTreatmentPlansError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setTreatmentPlansError(err?.message || "Failed to load treatment plans.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-      if (d) {
+  const handleTreatmentPlanChange = (planId: string) => {
+    setTreatmentPlanId(planId);
+    if (!planId) {
+      setTreatmentName("");
+      setTreatmentFee("");
+      return;
+    }
+    const plan = treatmentPlans.find((t) => t.id === planId);
+    if (plan) {
+      setTreatmentName(plan.name);
+      setTreatmentFee(plan.price ? String(plan.price) : ""); // auto-fill, still editable
+    }
+  };
+
+  /**
+   * Loads one consultation into the form. The first load (the consultation that was opened)
+   * also marks its appointment "In Treatment"; clicking a date tab loads that visit's record.
+   */
+  const loadConsultation = useCallback(
+    async (targetId: string, isInitial: boolean) => {
+      if (!targetId) return;
+      setLoading(true);
+      try {
+        const res = await apiFetch(
+          `${API_ENDPOINTS.hospitalConsultations}/${targetId}`,
+          { method: "GET" },
+        );
+        const json = typeof res?.json === "function" ? await res.json() : res;
+        if (!res.ok) throw new Error(json?.message || "Failed to load consultation.");
+        const d = json?.data || json;
+        if (!d) return;
+
         setPatientName(d.patientName || "");
         setPatientPhone(d.phone || "");
         setPatientGender(d.gender || "");
@@ -294,8 +355,12 @@ export default function PatientConsultationView({
         setPatientDob(d.dateOfBirth || "");
         setPatientBloodGroup(d.bloodGroup || "");
         setPatientMrn(d.mrn || "");
+        setLoadedPatientId(
+          d.patient_id != null ? String(d.patient_id) : d.patientId != null ? String(d.patientId) : "",
+        );
         setHistoryTabs(d.history || []);
 
+        // Clinical record of the selected visit (empty fields are cleared, not carried over)
         setChiefComplaint(d.chief_complaint || "");
         setDiagnosis(d.diagnosis || "");
         setConditions(d.conditions || "");
@@ -310,25 +375,35 @@ export default function PatientConsultationView({
         setPatientNote(d.patient_note || "");
         setDoctorFee(d.doctor_fee || "");
         setTreatmentFee(d.treatment_fee || "");
-        setPrescriptions(d.prescriptions || []);
+        setTreatmentPlanId(d.treatment_plan_id != null ? String(d.treatment_plan_id) : "");
+        setTreatmentName(d.treatment_name || "");
+        setPrescriptions(Array.isArray(d.prescriptions) ? d.prescriptions : []);
         setActiveTab(d.created_at?.split(" ")[0] || "");
+        setViewedConsultationId(String(d.id ?? targetId));
 
         // Mark the linked appointment as "In Treatment" once the consultation is opened.
-        if (String(d.status || "").toLowerCase() !== "completed") {
+        if (isInitial && String(d.status || "").toLowerCase() !== "completed") {
           apiFetch(
-            `${API_ENDPOINTS.hospitalConsultations}/${appointmentId || patientId}/start`,
+            `${API_ENDPOINTS.hospitalConsultations}/${targetId}/start`,
             { method: "POST" },
           ).catch((err) =>
             console.error("Failed to mark appointment in treatment:", err),
           );
         }
+      } catch (err) {
+        console.error("Error fetching consultation details:", err);
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      console.error("Error fetching consultation details:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [patientId, appointmentId]);
+    },
+    [],
+  );
+
+  const fetchConsultationDetails = useCallback(async () => {
+    const id = appointmentId || patientId;
+    if (!id) return;
+    await loadConsultation(id, true);
+  }, [patientId, appointmentId, loadConsultation]);
 
   useEffect(() => {
     fetchConsultationDetails();
@@ -349,7 +424,7 @@ export default function PatientConsultationView({
             <p className="text-xs text-[#5a6a76] text-center">
               {successModal.isDraft
                 ? "Consultation has been saved as a draft. You can continue editing anytime."
-                : `Consultation for ${patientId} has been finalized and the follow-up has been scheduled for ${followUpDate}.`}
+                : `Consultation for ${patientName || patientMrn || patientId} has been finalized${followUpDate ? ` and the follow-up has been scheduled for ${followUpDate}` : ""}.`}
             </p>
             {!successModal.isDraft && successModal.consultationId && (
               <button
@@ -394,7 +469,7 @@ export default function PatientConsultationView({
                     {patientName || "—"}
                   </h1>
                   <span className="px-2.5 py-0.5 bg-[#f0f4f5] text-[#3a9898] font-bold text-xs rounded-md border border-[#dde5e7]">
-                    {patientMrn || `#${patientId}`}
+                    {patientMrn || (patientId ? `#${patientId}` : "—")}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6e8294] mt-1.5 font-medium">
@@ -463,23 +538,44 @@ export default function PatientConsultationView({
       </div>
 
       {/* ── 2. DATE TABS ── */}
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         {historyTabs.length > 0 ? (
-          historyTabs.map((h, idx) => (
-            <button
-              key={h.id}
-              onClick={() =>
-                setActiveTab(h.createdAt?.split(" ")[0] || String(idx))
-              }
-              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === (h.createdAt?.split(" ")[0] || String(idx))
-                  ? "bg-[#0b5c54] text-white shadow-sm"
-                  : "bg-white text-[#0b5c54] border border-[#dde5e7] hover:bg-[#eaf6f5]"
-              }`}
-            >
-              {h.createdAt?.split(" ")[0] || `Visit ${idx + 1}`}
-            </button>
-          ))
+          historyTabs.map((h, idx) => {
+            const date = h.createdAt?.split(" ")[0] || "";
+            // Two visits on the same day: add the time so the tabs can be told apart
+            const sameDay = historyTabs.filter(
+              (o) => (o.createdAt?.split(" ")[0] || "") === date,
+            ).length > 1;
+            const label = date
+              ? sameDay
+                ? `${date} ${String(h.createdAt).split(" ")[1]?.slice(0, 5) ?? ""}`
+                : date
+              : `Visit ${idx + 1}`;
+            const isActive = String(h.id) === viewedConsultationId;
+            return (
+              <button
+                key={h.id}
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  if (!isActive) loadConsultation(String(h.id), false);
+                }}
+                title={h.diagnosis ? `Diagnosis: ${h.diagnosis}` : undefined}
+                className={`px-5 py-2 rounded-xl text-xs font-bold transition-all disabled:opacity-60 ${
+                  isActive
+                    ? "bg-[#0b5c54] text-white shadow-sm"
+                    : "bg-white text-[#0b5c54] border border-[#dde5e7] hover:bg-[#eaf6f5]"
+                }`}
+              >
+                {label}
+                {String(h.status).toLowerCase() === "draft" && (
+                  <span className={`ml-1.5 text-[9px] ${isActive ? "text-white/80" : "text-amber-600"}`}>
+                    • Draft
+                  </span>
+                )}
+              </button>
+            );
+          })
         ) : activeTab ? (
           <button className="px-5 py-2 rounded-xl text-xs font-bold bg-[#0b5c54] text-white shadow-sm">
             {activeTab}
@@ -1036,36 +1132,65 @@ export default function PatientConsultationView({
                     onChange={(e) => setDoctorFee(e.target.value)}
                     className="w-full pl-6 pr-3 py-1.5 text-xs border border-[#c4e4e0] rounded-lg font-bold bg-white"
                   />
-                  <span className="absolute right-3 top-2 text-[10px] text-[#8b9bae]">
-                    Dr. Sriram
-                  </span>
+                  {diagnosedBy && (
+                    <span className="absolute right-3 top-2 text-[10px] text-[#8b9bae] max-w-[45%] truncate">
+                      {diagnosedBy}
+                    </span>
+                  )}
                 </div>
               </div>
 
               <div>
                 <label className="block text-[10px] font-bold text-[#5a6a76] mb-1">
-                  Treatment / Procedure Fee
+                  Treatment / Procedure
                 </label>
+                <select
+                  value={treatmentPlanId}
+                  onChange={(e) => handleTreatmentPlanChange(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs border border-[#c4e4e0] rounded-lg font-semibold bg-white mb-1.5"
+                >
+                  <option value="">— No treatment / procedure —</option>
+                  {/* Keep a saved plan selectable even if it is no longer active */}
+                  {treatmentPlanId &&
+                    !treatmentPlans.some((t) => t.id === treatmentPlanId) && (
+                      <option value={treatmentPlanId}>
+                        {treatmentName || `Plan #${treatmentPlanId}`}
+                      </option>
+                    )}
+                  {treatmentPlans.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({formatINR(t.price)})
+                    </option>
+                  ))}
+                </select>
                 <div className="relative">
                   <span className="absolute left-3 top-2 text-xs font-bold text-[#5a6a76]">
                     ₹
                   </span>
                   <input
-                    type="text"
+                    type="number"
+                    min={0}
+                    step="0.01"
                     value={treatmentFee}
                     onChange={(e) => setTreatmentFee(e.target.value)}
-                    className="w-full pl-6 pr-3 py-1.5 text-xs border border-[#c4e4e0] rounded-lg font-bold bg-white"
+                    placeholder="0.00"
+                    title="Auto-filled from the treatment plan; you can edit the amount"
+                    className="w-full pl-6 pr-14 py-1.5 text-xs border border-[#c4e4e0] rounded-lg font-bold bg-white"
                   />
                   <span className="absolute right-3 top-2 text-[10px] text-[#8b9bae]">
-                    Root Canal (Primary)
+                    Editable
                   </span>
                 </div>
+                {treatmentPlansError && (
+                  <p className="text-[10px] text-rose-600 mt-1">{treatmentPlansError}</p>
+                )}
               </div>
             </div>
 
             <div className="pt-2 border-t border-[#c4e4e0] text-xs flex justify-between items-center">
               <span className="text-[#5a6a76]">
-                Consultation: {formatINR(doctorFee || 0)} • Treatment:{" "}
+                Consultation: {formatINR(doctorFee || 0)} •{" "}
+                {treatmentName ? `${treatmentName}:` : "Treatment:"}{" "}
                 {formatINR(treatmentFee || 0)} • Prescribed Medicines:{" "}
                 {formatINR(totalRxPrice)}
               </span>

@@ -1,8 +1,17 @@
 import { useState, useEffect, useCallback } from "react";
-import { UserPlus, ChevronDown, Play, Loader2, ArrowLeft } from "lucide-react";
+import {
+  UserPlus,
+  ChevronDown,
+  Play,
+  Loader2,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+} from "lucide-react";
 import AddConsultationModal from "./AddConsultationModal";
 import PatientConsultationView from "./ConsultationView"; // View component import
 import { apiFetch, API_ENDPOINTS } from "@/lib/api/api";
+import { useNavigate } from "react-router-dom";
 import RegisterPatientModal from "../patients/AddPatientPage";
 
 interface Patient {
@@ -37,6 +46,7 @@ export interface ConsultationRecord {
 }
 
 export default function ConsultationPage() {
+  const navigate = useNavigate();
   const [records, setRecords] = useState<ConsultationRecord[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showModal, setShowModal] = useState(false);
@@ -124,11 +134,15 @@ export default function ConsultationPage() {
             item.created_at?.split("T")[1]?.slice(0, 5) ||
             "",
           location: item.location || item.room || item.room_no || "",
-          status: item.status || "Start",
+          status:
+            String(item.status || "").toLowerCase() === "completed"
+              ? "Completed"
+              : "Start",
           highlight: item.highlight || false,
         }),
       );
 
+      // Completed consultations stay listed with a "Completed" status (nothing is deleted)
       setRecords(formattedRecords);
       setPatients(dataList);
 
@@ -287,7 +301,7 @@ export default function ConsultationPage() {
                   return (
                     <tr
                       key={row.id}
-                      onClick={() => setSelectedConsultation(row)} // Click row to open View Screen
+                      onClick={() => navigate(`/consultation/${row.id}`)} // Open consultation route
                       className="transition-colors hover:bg-[#f0f8f7] cursor-pointer"
                     >
                       <td className="py-4 pl-6 pr-4">
@@ -336,16 +350,33 @@ export default function ConsultationPage() {
                       </td>
 
                       <td className="py-4 px-6 text-center">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedConsultation(row); // View Screen opens on button click
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold bg-[#3a9898] text-white hover:bg-[#2b6e6e]"
-                        >
-                          <Play size={10} fill="currentColor" />
-                          View / Start
-                        </button>
+                        {row.status === "Completed" ? (
+                          <div className="inline-flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <CheckCircle2 size={12} /> Completed
+                            </span>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`/consultation/${row.id}`);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border border-[#dde5e7] text-[#5a6a76] hover:text-[#3a9898] hover:border-[#3a9898]"
+                            >
+                              <Eye size={12} /> View
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(`/consultation/${row.id}`); // Open consultation route
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold bg-[#3a9898] text-white hover:bg-[#2b6e6e]"
+                          >
+                            <Play size={10} fill="currentColor" />
+                            View / Start
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
 import {
   AlertCircle,
   ChevronLeft,
@@ -15,34 +14,18 @@ import {
   X,
 } from "lucide-react";
 import { API_ENDPOINTS } from "@/lib/api/api";
-import { apiJson, ApiError, endpoint, formatDate, formatINR } from "@/lib/api/apiJson";
+import { apiJson, ApiError, formatDate } from "@/lib/api/apiJson";
+import { fetchClinicSettings, type ProfileSettings } from "@/components/settings/settingsApi";
 import {
-  InvoiceDocument,
-  PRINT_CSS,
-  type InvoiceDetail,
-} from "@/pages/billing/InvoicePage";
-
-/** Row from GET hospital/invoices */
-interface InvoiceRow {
-  id: number;
-  invoiceNo: string;
-  consultationId: number | null;
-  patientId: number;
-  patientName: string | null;
-  mrn: string | null;
-  doctorName: string | null;
-  invoiceDate: string;
-  consultationDate: string | null;
-  grandTotal: number;
-  amountPaid: number;
-  balanceDue: number;
-  paymentStatus: "unpaid" | "partial" | "paid";
-  paymentMethod: string | null;
-  unpricedItems: number;
-}
+  ClinicalReportDocument,
+  REPORT_PRINT_CSS,
+  genderLabel,
+  toRxLines,
+  type ClinicalConsultation,
+} from "./ClinicalReportDocument";
 
 interface ListResponse {
-  data: InvoiceRow[];
+  data: ClinicalConsultation[];
   meta: { current_page: number; per_page: number; total: number; last_page: number };
 }
 
@@ -50,29 +33,34 @@ const PER_PAGE = 50;
 const MAX_PRINT = 50;
 
 const STATUS_STYLES: Record<string, string> = {
-  paid: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  partial: "bg-amber-50 text-amber-700 border-amber-200",
-  unpaid: "bg-rose-50 text-rose-600 border-rose-200",
+  completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  draft: "bg-amber-50 text-amber-700 border-amber-200",
 };
 
 export default function ReportsPage(): React.ReactElement {
-  const [rows, setRows] = useState<InvoiceRow[]>([]);
+  const [rows, setRows] = useState<ClinicalConsultation[]>([]);
   const [meta, setMeta] = useState<ListResponse["meta"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [clinic, setClinic] = useState<ProfileSettings | null>(null);
 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("completed");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [patient, setPatient] = useState<{ id: number; name: string } | null>(null);
+  const [patient, setPatient] = useState<{ id: string; name: string } | null>(null);
   const [page, setPage] = useState(1);
 
-  const [selectedRows, setSelectedRows] = useState<number[]>([]);
-  const [preparing, setPreparing] = useState(false);
-  const [printError, setPrintError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<InvoiceDetail[] | null>(null);
+  const [selectedRows, setSelectedRows] = useState<string[]>([]);
+  const [preview, setPreview] = useState<ClinicalConsultation[] | null>(null);
+
+  // Clinic header for the printed report (optional: report still prints without it)
+  useEffect(() => {
+    fetchClinicSettings()
+      .then((s) => setClinic(s.profile))
+      .catch(() => setClinic(null));
+  }, []);
 
   // Debounce the search box
   useEffect(() => {
@@ -86,19 +74,18 @@ export default function ReportsPage(): React.ReactElement {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const q = new URLSearchParams({ page: String(page), per_page: String(PER_PAGE) });
+    const q = new URLSearchParams({ page: String(page), per_page: String(PER_PAGE), status });
     if (search) q.set("search", search);
-    if (status) q.set("status", status);
     if (from) q.set("from", from);
     if (to) q.set("to", to);
-    if (patient) q.set("patient_id", String(patient.id));
+    if (patient) q.set("patient_id", patient.id);
     try {
-      const res = await apiJson<ListResponse>(`${API_ENDPOINTS.hospitalInvoices}?${q.toString()}`);
+      const res = await apiJson<ListResponse>(`${API_ENDPOINTS.hospitalConsultations}?${q.toString()}`);
       setRows(res.data ?? []);
       setMeta(res.meta ?? null);
       setSelectedRows([]);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load billing report.");
+      setError(err instanceof ApiError ? err.message : "Failed to load patient reports.");
       setRows([]);
     } finally {
       setLoading(false);
@@ -109,24 +96,13 @@ export default function ReportsPage(): React.ReactElement {
     load();
   }, [load]);
 
-  const totals = useMemo(
-    () =>
-      rows.reduce(
-        (acc, r) => ({
-          billed: acc.billed + r.grandTotal,
-          paid: acc.paid + r.amountPaid,
-          due: acc.due + r.balanceDue,
-        }),
-        { billed: 0, paid: 0, due: 0 },
-      ),
-    [rows],
-  );
+  const rowKey = (r: ClinicalConsultation) => String(r.id);
 
   const toggleSelectAll = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    setSelectedRows(e.target.checked ? rows.map((r) => r.id) : []);
+    setSelectedRows(e.target.checked ? rows.map(rowKey) : []);
   };
 
-  const toggleSelectRow = (id: number): void => {
+  const toggleSelectRow = (id: string): void => {
     setSelectedRows((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
@@ -134,19 +110,41 @@ export default function ReportsPage(): React.ReactElement {
 
   /** Rows the export applies to: the selection, otherwise everything currently listed. */
   const exportRows = selectedRows.length
-    ? rows.filter((r) => selectedRows.includes(r.id))
+    ? rows.filter((r) => selectedRows.includes(rowKey(r)))
     : rows;
 
   const handleExportCsv = (): void => {
     if (!exportRows.length) return;
     const header = [
-      "Invoice No", "Invoice Date", "Patient", "Patient ID", "Doctor", "Consultation Date",
-      "Grand Total", "Amount Paid", "Balance Due", "Payment Status", "Payment Method",
+      "Report No", "Visit Date", "Patient", "Patient ID", "Age", "Gender", "Phone", "Doctor",
+      "Chief Complaint", "Diagnosis", "Conditions", "Allergies",
+      "Blood Pressure", "Blood Sugar", "Heart Rate", "Weight", "Height",
+      "Prescription", "Doctor Notes", "Follow-up Date", "Status",
     ];
     const lines = exportRows.map((r) => [
-      r.invoiceNo, r.invoiceDate, r.patientName ?? "", r.mrn ?? "", r.doctorName ?? "",
-      r.consultationDate ?? "", r.grandTotal.toFixed(2), r.amountPaid.toFixed(2),
-      r.balanceDue.toFixed(2), r.paymentStatus, r.paymentMethod ?? "",
+      `CR-${String(r.id).padStart(5, "0")}`,
+      r.created_at?.slice(0, 10) ?? "",
+      r.patientName ?? "",
+      r.mrn ?? String(r.patient_id),
+      r.age ?? "",
+      genderLabel(r.gender),
+      r.phone ?? "",
+      r.diagnosed_by ?? "",
+      r.chief_complaint ?? "",
+      r.diagnosis ?? "",
+      r.conditions ?? "",
+      r.allergies ?? "",
+      r.blood_pressure ?? "",
+      r.blood_sugar ?? "",
+      r.heart_rate ?? "",
+      r.body_weight ?? "",
+      r.body_height ?? "",
+      toRxLines(r.prescriptions)
+        .map((l) => [l.name, l.dosage, l.frequency, l.duration, l.food].filter(Boolean).join(" "))
+        .join(" | "),
+      r.patient_note ?? "",
+      r.follow_up_date ?? "",
+      r.status ?? "",
     ]);
     const csv = [header, ...lines]
       .map((cols) => cols.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
@@ -155,35 +153,24 @@ export default function ReportsPage(): React.ReactElement {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `billing-report${patient ? `-${patient.name.replace(/\s+/g, "_")}` : ""}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `patient-report${patient ? `-${patient.name.replace(/\s+/g, "_")}` : ""}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  /** Loads full invoice details and opens the printable invoice preview. */
-  const handlePrintInvoices = async (): Promise<void> => {
-    setPrintError(null);
-    const targets = exportRows.slice(0, MAX_PRINT);
-    if (!targets.length) return;
-    setPreparing(true);
-    try {
-      const details = await Promise.all(
-        targets.map((r) =>
-          apiJson<{ data: InvoiceDetail }>(endpoint(API_ENDPOINTS.hospitalInvoiceById, { id: r.id })).then(
-            (res) => res.data,
-          ),
-        ),
-      );
-      setPreview(details);
-    } catch (err) {
-      setPrintError(err instanceof ApiError ? err.message : "Failed to prepare invoices for printing.");
-    } finally {
-      setPreparing(false);
-    }
+  /** Patient-wise reports print oldest visit first. */
+  const openPrintPreview = (list: ClinicalConsultation[]) => {
+    const sorted = [...list.slice(0, MAX_PRINT)].sort((a, b) =>
+      String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")),
+    );
+    if (sorted.length) setPreview(sorted);
   };
 
-  const filterByPatient = (row: InvoiceRow) => {
-    setPatient({ id: row.patientId, name: row.patientName || row.mrn || `Patient ${row.patientId}` });
+  const filterByPatient = (row: ClinicalConsultation) => {
+    setPatient({
+      id: String(row.patient_id),
+      name: row.patientName || row.mrn || `Patient ${row.patient_id}`,
+    });
     setPage(1);
   };
 
@@ -196,15 +183,18 @@ export default function ReportsPage(): React.ReactElement {
   const inputCls =
     "px-3 py-2 bg-[#f5f7f8] border border-[#dde5e7] rounded-full text-xs text-[#1a2632] focus:outline-none focus:border-[#3a9898]";
 
+  const uniquePatients = new Set(rows.map((r) => String(r.patient_id))).size;
+  const withFollowUp = rows.filter((r) => r.follow_up_date).length;
+
   return (
     <div className="animate-in fade-in duration-500 space-y-4">
-      <style>{PRINT_CSS}</style>
+      <style>{REPORT_PRINT_CSS}</style>
 
       {/* Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <SummaryCard label="Total Billed" value={formatINR(totals.billed)} />
-        <SummaryCard label="Collected" value={formatINR(totals.paid)} tone="text-emerald-600" />
-        <SummaryCard label="Outstanding" value={formatINR(totals.due)} tone="text-rose-600" />
+        <SummaryCard label="Consultations" value={String(meta?.total ?? rows.length)} hint="Matching the current filter" />
+        <SummaryCard label="Patients" value={String(uniquePatients)} hint="On this page" />
+        <SummaryCard label="Follow-ups Scheduled" value={String(withFollowUp)} hint="On this page" tone="text-[#3a9898]" />
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-[#dde5e7] overflow-hidden">
@@ -212,9 +202,9 @@ export default function ReportsPage(): React.ReactElement {
         <div className="p-6 border-b border-[#dde5e7] bg-white space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <div>
-              <h2 className="text-xl font-bold text-[#1a2632]">Billing Report</h2>
+              <h2 className="text-xl font-bold text-[#1a2632]">Patient Clinical Report</h2>
               <p className="text-xs text-[#8b9bae] mt-0.5">
-                Consultation invoices by patient. Select rows or filter a patient, then export.
+                Consultation details, vitals, diagnosis and prescription by patient. Click a patient name for a patient-wise report.
               </p>
             </div>
 
@@ -229,14 +219,14 @@ export default function ReportsPage(): React.ReactElement {
                 <Download size={15} strokeWidth={2} /> Export CSV
               </button>
               <button
-                onClick={handlePrintInvoices}
-                disabled={!rows.length || preparing}
+                onClick={() => openPrintPreview(exportRows)}
+                disabled={!rows.length}
                 type="button"
                 className="flex items-center gap-2 px-5 py-2 bg-[#3a9898] hover:bg-[#2b6e6e] disabled:opacity-50 text-white text-xs font-bold rounded-full transition-all shadow-sm shadow-[#3a9898]/20"
-                title={`Print ${exportLabel} as invoices`}
+                title={`Print ${exportLabel}`}
               >
-                {preparing ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} strokeWidth={2} />}
-                Print Invoices ({exportLabel})
+                <Printer size={15} strokeWidth={2} />
+                Print Reports ({exportLabel})
               </button>
             </div>
           </div>
@@ -248,7 +238,7 @@ export default function ReportsPage(): React.ReactElement {
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Patient name, ID, phone, invoice no..."
+                placeholder="Patient name, MRN, phone, diagnosis..."
                 className={`${inputCls} pl-9 w-72`}
               />
             </div>
@@ -260,10 +250,9 @@ export default function ReportsPage(): React.ReactElement {
               }}
               className={inputCls}
             >
-              <option value="">All Payment Status</option>
-              <option value="unpaid">Unpaid</option>
-              <option value="partial">Partially Paid</option>
-              <option value="paid">Paid</option>
+              <option value="completed">Completed Consultations</option>
+              <option value="draft">Drafts / In Progress</option>
+              <option value="all">All Consultations</option>
             </select>
             <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8b9bae]">
               From
@@ -282,14 +271,9 @@ export default function ReportsPage(): React.ReactElement {
               </span>
             )}
           </div>
-          {printError && (
-            <p className="text-xs font-semibold text-rose-600 flex items-center gap-1.5">
-              <AlertCircle size={14} /> {printError}
-            </p>
-          )}
           {exportRows.length > MAX_PRINT && (
             <p className="text-[11px] text-amber-700">
-              Only the first {MAX_PRINT} invoices are printed at once. Narrow the filter to print the rest.
+              Only the first {MAX_PRINT} reports are printed at once. Narrow the filter to print the rest.
             </p>
           )}
         </div>
@@ -299,7 +283,7 @@ export default function ReportsPage(): React.ReactElement {
           {loading ? (
             <div className="py-20 flex flex-col items-center gap-3 text-[#8b9bae]">
               <Loader2 size={24} className="animate-spin text-[#3a9898]" />
-              <span className="text-xs font-semibold">Loading billing report...</span>
+              <span className="text-xs font-semibold">Loading patient reports...</span>
             </div>
           ) : error ? (
             <div className="py-20 flex flex-col items-center gap-3 text-center">
@@ -312,9 +296,9 @@ export default function ReportsPage(): React.ReactElement {
           ) : rows.length === 0 ? (
             <div className="py-20 flex flex-col items-center gap-2 text-center">
               <FileText size={26} className="text-[#b0bec8]" />
-              <p className="text-sm font-bold text-[#1a2632]">No invoices found</p>
+              <p className="text-sm font-bold text-[#1a2632]">No consultations found</p>
               <p className="text-xs text-[#8b9bae]">
-                Bills appear here after a completed consultation is billed ("Generate / View Bill").
+                Reports appear here once a consultation is finalized. Change the filter to see drafts.
               </p>
             </div>
           ) : (
@@ -329,7 +313,7 @@ export default function ReportsPage(): React.ReactElement {
                       className="w-4 h-4 rounded border-[#dde5e7] text-[#3a9898] focus:ring-[#3a9898] bg-[#f5f7f8] cursor-pointer"
                     />
                   </th>
-                  {["Patient", "Invoice", "Doctor", "Consultation", "Total", "Paid", "Balance", "Status", ""].map((h) => (
+                  {["Patient", "Visit Date", "Doctor", "Chief Complaint", "Diagnosis", "Rx", "Follow-up", "Status", ""].map((h) => (
                     <th key={h} className="py-4 px-4 text-xs font-medium text-[#8b9bae] whitespace-nowrap">
                       {h}
                     </th>
@@ -337,59 +321,65 @@ export default function ReportsPage(): React.ReactElement {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#dde5e7]">
-                {rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-[#f5f7f8] transition-colors">
-                    <td className="py-4 pl-6 pr-4">
-                      <input
-                        type="checkbox"
-                        checked={selectedRows.includes(row.id)}
-                        onChange={() => toggleSelectRow(row.id)}
-                        className="w-4 h-4 rounded border-[#dde5e7] text-[#3a9898] focus:ring-[#3a9898] bg-[#f5f7f8] cursor-pointer"
-                      />
-                    </td>
-                    <td className="py-4 px-4">
-                      <button
-                        type="button"
-                        onClick={() => filterByPatient(row)}
-                        className="text-sm font-bold text-[#1a2632] hover:text-[#3a9898] text-left"
-                        title="Show only this patient's invoices"
-                      >
-                        {row.patientName || "—"}
-                      </button>
-                      <div className="text-xs text-[#8b9bae]">#{row.mrn || row.patientId}</div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="text-sm font-semibold text-[#1a2632]">{row.invoiceNo}</div>
-                      <div className="text-xs text-[#8b9bae]">{formatDate(row.invoiceDate)}</div>
-                    </td>
-                    <td className="py-4 px-4 text-sm text-[#5a6a76]">{row.doctorName || "—"}</td>
-                    <td className="py-4 px-4 text-sm text-[#5a6a76] whitespace-nowrap">
-                      {formatDate(row.consultationDate)}
-                    </td>
-                    <td className="py-4 px-4 text-sm font-bold text-[#1a2632] tabular-nums whitespace-nowrap">
-                      {formatINR(row.grandTotal)}
-                    </td>
-                    <td className="py-4 px-4 text-sm text-emerald-700 tabular-nums whitespace-nowrap">
-                      {formatINR(row.amountPaid)}
-                    </td>
-                    <td className="py-4 px-4 text-sm text-rose-600 tabular-nums whitespace-nowrap">
-                      {formatINR(row.balanceDue)}
-                    </td>
-                    <td className="py-4 px-4">
-                      <span className={`inline-flex px-3 py-1 rounded-full border text-xs font-semibold capitalize ${STATUS_STYLES[row.paymentStatus]}`}>
-                        {row.paymentStatus}
-                      </span>
-                    </td>
-                    <td className="py-4 px-4 text-right">
-                      <Link
-                        to={`/billing/invoices/${row.id}`}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#dde5e7] text-[#5a6a76] hover:text-[#3a9898] hover:border-[#3a9898] text-xs font-semibold"
-                      >
-                        <Eye size={13} /> View
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((row) => {
+                  const key = rowKey(row);
+                  const rxCount = toRxLines(row.prescriptions).length;
+                  const st = String(row.status ?? "").toLowerCase();
+                  return (
+                    <tr key={key} className="hover:bg-[#f5f7f8] transition-colors">
+                      <td className="py-4 pl-6 pr-4">
+                        <input
+                          type="checkbox"
+                          checked={selectedRows.includes(key)}
+                          onChange={() => toggleSelectRow(key)}
+                          className="w-4 h-4 rounded border-[#dde5e7] text-[#3a9898] focus:ring-[#3a9898] bg-[#f5f7f8] cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-4 px-4">
+                        <button
+                          type="button"
+                          onClick={() => filterByPatient(row)}
+                          className="text-sm font-bold text-[#1a2632] hover:text-[#3a9898] text-left"
+                          title="Show only this patient's consultations"
+                        >
+                          {row.patientName || "—"}
+                        </button>
+                        <div className="text-xs text-[#8b9bae]">
+                          #{row.mrn || row.patient_id}
+                          {row.age != null || row.gender ? ` • ${[row.age != null ? `${row.age}y` : "", genderLabel(row.gender)].filter(Boolean).join(" / ")}` : ""}
+                        </div>
+                      </td>
+                      <td className="py-4 px-4 text-sm text-[#5a6a76] whitespace-nowrap">{formatDate(row.created_at)}</td>
+                      <td className="py-4 px-4 text-sm text-[#5a6a76]">{row.diagnosed_by || "—"}</td>
+                      <td className="py-4 px-4 text-sm text-[#5a6a76] max-w-[220px]">
+                        <p className="truncate" title={row.chief_complaint ?? ""}>{row.chief_complaint || "—"}</p>
+                      </td>
+                      <td className="py-4 px-4 text-sm font-semibold text-[#1a2632] max-w-[200px]">
+                        <p className="truncate" title={row.diagnosis ?? ""}>{row.diagnosis || "—"}</p>
+                      </td>
+                      <td className="py-4 px-4 text-sm text-[#5a6a76] whitespace-nowrap">
+                        {rxCount ? `${rxCount} item${rxCount > 1 ? "s" : ""}` : "—"}
+                      </td>
+                      <td className="py-4 px-4 text-sm text-[#5a6a76] whitespace-nowrap">
+                        {row.follow_up_date ? formatDate(row.follow_up_date) : "—"}
+                      </td>
+                      <td className="py-4 px-4">
+                        <span className={`inline-flex px-3 py-1 rounded-full border text-xs font-semibold capitalize ${STATUS_STYLES[st] ?? "bg-slate-50 text-slate-600 border-slate-200"}`}>
+                          {st || "—"}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openPrintPreview([row])}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#dde5e7] text-[#5a6a76] hover:text-[#3a9898] hover:border-[#3a9898] text-xs font-semibold"
+                        >
+                          <Eye size={13} /> View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -398,7 +388,7 @@ export default function ReportsPage(): React.ReactElement {
         {meta && meta.last_page > 1 && (
           <div className="px-6 py-3 border-t border-[#dde5e7] flex items-center justify-between text-xs text-[#5a6a76]">
             <span>
-              Page {meta.current_page} of {meta.last_page} • {meta.total} invoices
+              Page {meta.current_page} of {meta.last_page} • {meta.total} consultations
             </span>
             <div className="flex gap-2">
               <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="p-1.5 rounded-lg border border-[#dde5e7] disabled:opacity-40">
@@ -412,13 +402,15 @@ export default function ReportsPage(): React.ReactElement {
         )}
       </div>
 
-      {/* Printable invoice preview (portal to <body> so print positioning is not affected by the app layout) */}
+      {/* Printable report preview (portal to <body> so print positioning is not affected by the app layout) */}
       {preview && createPortal(
         <div className="print-host fixed inset-0 z-50 bg-black/50 flex flex-col">
           <div className="no-print bg-white border-b border-[#dde5e7] px-6 py-3 flex items-center justify-between">
             <div>
-              <p className="text-sm font-bold text-[#1a2632]">Invoice Print Preview</p>
-              <p className="text-[11px] text-[#8b9bae]">{preview.length} invoice(s) • each prints on its own A4 page</p>
+              <p className="text-sm font-bold text-[#1a2632]">Patient Report Preview</p>
+              <p className="text-[11px] text-[#8b9bae]">
+                {preview.length} report(s) • each prints on its own A4 page
+              </p>
             </div>
             <div className="flex gap-2">
               <button
@@ -436,9 +428,9 @@ export default function ReportsPage(): React.ReactElement {
             </div>
           </div>
           <div className="print-root flex-1 overflow-y-auto p-6 space-y-6 bg-[#f0f4f5]">
-            {preview.map((inv) => (
-              <div key={inv.id} className="invoice-page max-w-[900px] mx-auto">
-                <InvoiceDocument invoice={inv} />
+            {preview.map((c) => (
+              <div key={String(c.id)} className="report-page">
+                <ClinicalReportDocument consultation={c} clinic={clinic} />
               </div>
             ))}
           </div>
@@ -449,12 +441,22 @@ export default function ReportsPage(): React.ReactElement {
   );
 }
 
-function SummaryCard({ label, value, tone = "text-[#1a2632]" }: { label: string; value: string; tone?: string }) {
+function SummaryCard({
+  label,
+  value,
+  hint,
+  tone = "text-[#1a2632]",
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone?: string;
+}) {
   return (
     <div className="bg-white rounded-2xl border border-[#dde5e7] p-4">
       <p className="text-[11.5px] font-semibold text-[#8b9bae]">{label}</p>
       <p className={`text-2xl font-bold mt-1 ${tone}`}>{value}</p>
-      <p className="text-[10.5px] text-[#8b9bae] mt-0.5">Invoices in current view</p>
+      <p className="text-[10.5px] text-[#8b9bae] mt-0.5">{hint}</p>
     </div>
   );
 }
